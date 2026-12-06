@@ -33,21 +33,39 @@ def segment_skin_region(
     bbox_mask[by0:by1, bx0:bx1] = 1.0
     mask = mask * bbox_mask
 
-    # Exclude eyes and mouth regions around landmarks
+    # Preserve the actual facial features in the projected texture. A skin-only
+    # chroma mask removes eyes, eyebrows and lips, which creates transparent holes
+    # exactly where the face details should be. Restore small landmark-centered
+    # regions while keeping the rest of the mask restricted to the detected face.
     if landmarks is not None:
-        excl = Image.new("L", (w, h), 255)
-        draw = ImageDraw.Draw(excl)
-        eye_r = max(4, int(0.045 * w))
+        feature = Image.new("L", (w, h), 0)
+        draw = ImageDraw.Draw(feature)
+        face_w = max(1.0, (x1 - x0) * w)
+        face_h = max(1.0, (y1 - y0) * h)
+        eye_rx = max(3, int(0.065 * face_w))
+        eye_ry = max(3, int(0.045 * face_h))
         for ex, ey in (landmarks.left_eye, landmarks.right_eye):
             px, py = int(ex * w), int(ey * h)
-            draw.ellipse([px - eye_r, py - eye_r // 2, px + eye_r, py + eye_r // 2], fill=0)
-        mx0, my0 = int(landmarks.mouth_left[0] * w), int(landmarks.mouth_left[1] * h)
-        mx1, my1 = int(landmarks.mouth_right[0] * w), int(landmarks.mouth_right[1] * h)
-        pad_y = max(4, int(0.025 * h))
-        draw.ellipse(
-            [min(mx0, mx1), min(my0, my1) - pad_y, max(mx0, mx1), max(my0, my1) + pad_y], fill=0
+            draw.ellipse((px - eye_rx, py - eye_ry, px + eye_rx, py + eye_ry), fill=255)
+
+        mouth_points = (
+            (int(landmarks.mouth_left[0] * w), int(landmarks.mouth_left[1] * h)),
+            (int(landmarks.mouth_right[0] * w), int(landmarks.mouth_right[1] * h)),
         )
-        mask = mask * (np.array(excl, dtype=np.float32) / 255.0)
+        mx0 = min(point[0] for point in mouth_points)
+        mx1 = max(point[0] for point in mouth_points)
+        my = int(sum(point[1] for point in mouth_points) / 2)
+        mouth_pad_x = max(4, int(0.025 * face_w))
+        mouth_pad_y = max(4, int(0.045 * face_h))
+        draw.ellipse(
+            (mx0 - mouth_pad_x, my - mouth_pad_y, mx1 + mouth_pad_x, my + mouth_pad_y),
+            fill=255,
+        )
+        nx, ny = int(landmarks.nose_tip[0] * w), int(landmarks.nose_tip[1] * h)
+        nose_r = max(3, int(0.035 * face_w))
+        draw.ellipse((nx - nose_r, ny - nose_r, nx + nose_r, ny + nose_r), fill=255)
+        feature_arr = np.array(feature, dtype=np.float32) / 255.0
+        mask = np.maximum(mask, feature_arr) * bbox_mask
 
     # Smooth edges
     soft = Image.fromarray(np.clip(mask * 255.0, 0, 255).astype(np.uint8), mode="L").filter(
