@@ -19,7 +19,10 @@ from slskin_core.history import HistoryDAG
 from slskin_core.mesh.mesh_model import SLMeshData
 from slskin_core.morph.morph_engine import MorphEngine
 from slskin_core.paint_engine import PaintEngine
-from slskin_core.photo2skin.detector_factory import create_landmark_detector
+from slskin_core.photo2skin.detector_factory import (
+    create_face_detector,
+    create_landmark_detector,
+)
 from slskin_core.photo2skin.photo2skin_pipeline import Photo2SkinPipeline, Photo2SkinResult
 from slskin_core.photo2skin.photo_parser import PhotoInput
 from slskin_core.project_io import load_project, save_project
@@ -51,7 +54,11 @@ class ProjectSession:
         self.active_mesh: SLMeshData = self._build_proxy_mesh_data()
         self.morph_engine = MorphEngine(self.active_mesh.positions, self.active_mesh.faces)
         self.photo_inputs: list[tuple[PhotoInput, Image.Image]] = []
-        self.photo2skin_pipeline = Photo2SkinPipeline(landmark_detector=create_landmark_detector())
+        landmark_detector = create_landmark_detector()
+        self.photo2skin_pipeline = Photo2SkinPipeline(
+            face_detector=create_face_detector(landmark_detector),
+            landmark_detector=landmark_detector,
+        )
         self.last_photo2skin_result: Photo2SkinResult | None = None
 
     def _build_proxy_mesh_data(self) -> SLMeshData:
