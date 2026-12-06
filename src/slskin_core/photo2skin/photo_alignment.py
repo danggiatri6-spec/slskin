@@ -128,7 +128,7 @@ def _warp_tps_rgba_and_mask(
 def _build_sl_head_tps_correspondences(
     landmarks: FacialLandmarks,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Build 21 normalized anatomical control pairs mapping photo -> SL avatar_head.llm UV."""
+    """Build normalized anatomical and contour controls mapping photo -> Robin Wood SL Head UV."""
     le = np.array(landmarks.left_eye, dtype=np.float64)
     re = np.array(landmarks.right_eye, dtype=np.float64)
     nose = np.array(landmarks.nose_tip, dtype=np.float64)
