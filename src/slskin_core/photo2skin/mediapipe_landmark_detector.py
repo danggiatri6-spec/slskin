@@ -17,7 +17,6 @@ from PIL import Image
 from slskin_core.photo2skin.face_detector import FaceDetectionResult, FaceDetector
 from slskin_core.photo2skin.landmark_detector import FacialLandmarks, LandmarkDetector
 
-
 _MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/face_landmarker/"
     "face_landmarker/float16/latest/face_landmarker.task"
