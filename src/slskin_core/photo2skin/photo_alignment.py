@@ -54,16 +54,21 @@ def warp_photo_to_uv_landmarks(
                 [landmarks.left_eye[0] * pw, landmarks.left_eye[1] * ph],
                 [landmarks.right_eye[0] * pw, landmarks.right_eye[1] * ph],
                 [landmarks.nose_tip[0] * pw, landmarks.nose_tip[1] * ph],
+                [landmarks.mouth_left[0] * pw, landmarks.mouth_left[1] * ph],
+                [landmarks.mouth_right[0] * pw, landmarks.mouth_right[1] * ph],
                 [landmarks.chin[0] * pw, landmarks.chin[1] * ph],
             ],
             dtype=np.float64,
         )
-        # Canonical SL Head UV landmark anchors (v bottom-up -> top-down y = 1 - v)
+        # Fallback anchors are approximate only. A calibrated SL head UV profile
+        # must supply custom_pairs for production-accurate placement.
         dst_pts = np.array(
             [
                 [0.36 * target_size, 0.41 * target_size],
                 [0.64 * target_size, 0.41 * target_size],
                 [0.50 * target_size, 0.54 * target_size],
+                [0.43 * target_size, 0.67 * target_size],
+                [0.57 * target_size, 0.67 * target_size],
                 [0.50 * target_size, 0.78 * target_size],
             ],
             dtype=np.float64,
