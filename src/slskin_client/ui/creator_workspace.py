@@ -143,9 +143,9 @@ class CreatorWorkspace(QWidget):
         # Pane 1: 3D Edit View
         view3d_box = QWidget(self)
         view3d_layout = QVBoxLayout(view3d_box)
-        view3d_layout.addWidget(
-            QLabel("<b>3D 编辑视图 (选工具后左键绘画 | Alt+左键旋转 | 右键平移)</b>")
-        )
+        view3d_label = QLabel("<b>3D 编辑视图 (选工具后左键绘画 | Alt+左键旋转 | 右键平移)</b>")
+        view3d_label.setWordWrap(True)
+        view3d_layout.addWidget(view3d_label)
         self.viewport = Viewport3D(self)
         self.viewport.set_paint_tool(self._session.brush.tool)
         self.viewport.stroke_started_3d.connect(self._on_3d_stroke_started)
@@ -214,7 +214,7 @@ class CreatorWorkspace(QWidget):
         inspector.addTab(self.sl_export_panel, "SL 导出")
 
         splitter.addWidget(inspector)
-        splitter.setSizes([380, 380, 340])
+        splitter.setSizes([410, 470, 360])
         self._setup_shortcuts()
         self.texture_editor.update_brush_preview(self._session.active_preset)
 

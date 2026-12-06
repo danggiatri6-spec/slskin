@@ -69,6 +69,7 @@ class AIEditPanel(QWidget):
 
         self.prompt_input = QLineEdit()
         self.prompt_input.setPlaceholderText("例如：增加自然雀斑 / 让皮肤更细腻")
+        self.prompt_input.returnPressed.connect(self._on_request_inpaint)
         layout.addWidget(self.prompt_input)
 
         self.selection_label = QLabel("选区状态：未设置选区")
@@ -220,7 +221,9 @@ class AIEditPanel(QWidget):
     def _on_request_inpaint(self) -> None:
         prompt = self.prompt_input.text().strip()
         if not prompt:
+            self.set_error("请输入自然语言编辑指令")
             return
+        self.set_error("")
         self.progress_bar.setValue(25)
         self.inpaint_requested.emit(
             prompt, self.current_protections(), self.strength_slider.value() / 100.0

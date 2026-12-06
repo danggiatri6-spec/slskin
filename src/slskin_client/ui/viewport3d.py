@@ -110,7 +110,7 @@ class Viewport3D(QOpenGLWidget):
 
         self._yaw = -90.0
         self._pitch = 6.0
-        self._distance = 2.6
+        self._distance = 3.3
         self._pan_x = 0.0
         self._pan_y = 0.0
         self._last_pos = None
