@@ -25,3 +25,5 @@ This calibration applies to the bundled classic SL system head mesh. EvoX and th
 ## Imported head profiles
 
 Photo2Skin now accepts an optional `head_mesh` on `Photo2SkinPipeline`. Its own UVs, triangle indices and normals are used to rasterize the front-facing UV mask. The pipeline deliberately rejects an imported head mesh unless mesh-specific `custom_pairs` are supplied. This prevents a third-party/EvoX mesh from silently receiving classic SL anatomical target coordinates. The mesh-specific correspondence set must be calibrated for that head before processing.
+
+For a mesh-specific anatomical calibration, `build_mesh_alignment_pairs` resolves each named photo landmark to a UV point using a selected mesh triangle plus barycentric weights. This ties the target coordinate to the actual imported mesh topology and keeps the calibration portable across texture resolutions. The caller supplies and persists the face-index/barycentric profile for that exact mesh; no automatic anatomical classification is claimed.
