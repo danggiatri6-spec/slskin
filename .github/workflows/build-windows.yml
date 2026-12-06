@@ -1,0 +1,37 @@
+name: SLSkin Windows Standalone Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/photo2skin-ml-integration]
+
+concurrency:
+  group: slskin-windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install standalone build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[packaging]"
+      - name: Build standalone application
+        working-directory: packaging
+        run: pyinstaller --noconfirm --clean slskin_client.spec
+      - name: Archive standalone application
+        shell: pwsh
+        run: |
+          Compress-Archive -Path packaging/dist/slskin-studio -DestinationPath packaging/dist/slskin-studio-windows.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slskin-studio-windows
+          path: packaging/dist/slskin-studio-windows.zip
+          if-no-files-found: error
+          retention-days: 14
