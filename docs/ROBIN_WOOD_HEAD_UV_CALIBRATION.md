@@ -32,7 +32,7 @@ For a mesh-specific anatomical calibration, `build_mesh_alignment_pairs` resolve
 ## Persistent mesh-specific calibration profiles
 
 - `MeshUVCalibrationProfile` stores named anatomical anchors as (triangle index, barycentric weights).
-- `mesh_uv_fingerprint` hashes the exact UV, face-index and normal buffers, including shapes and dtypes.
+- `mesh_uv_fingerprint` hashes the exact vertex positions, UVs, face indices and normals, including shapes and dtypes.
 - `Photo2SkinPipeline` validates the profile fingerprint against the supplied mesh at construction; a profile from a different mesh/topology is rejected.
 - During each photo conversion, the pipeline maps that photo's detected left/right eye, nose tip, mouth corners and chin to the profile's mesh UV anchors. This makes the source photo landmarks dynamic while the target UV anchors remain tied to the exact head mesh.
 - Explicit custom correspondences remain available for advanced workflows. A custom mesh without a matching profile or explicit correspondences is rejected.
