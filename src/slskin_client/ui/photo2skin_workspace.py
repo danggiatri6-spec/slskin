@@ -181,8 +181,17 @@ class Photo2SkinWorkspace(QWidget):
             dom_str = str(self.domain_combo.currentData() or "head")
             target_domain = SkinUVDomain(dom_str)
             base_img = self._session.get_base_texture(target_domain)
+            domain_photos = [
+                item for item in self._session.photo_inputs
+                if item[0].target_domain == target_domain.value
+            ]
+            if not domain_photos:
+                self.status_box.append(
+                    f"[提示] 当前没有导入 {target_domain.value} 域照片，请先选择对应目标域再导入。"
+                )
+                return
             result = self._session.photo2skin_pipeline.run(
-                self._session.photo_inputs,
+                domain_photos,
                 base_img,
                 target_size=res_int,
                 seams=seams,
