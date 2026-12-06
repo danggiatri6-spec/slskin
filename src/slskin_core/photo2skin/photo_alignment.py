@@ -29,9 +29,9 @@ class MeshUVCalibrationProfile(BaseModel):
 
 
 def mesh_uv_fingerprint(mesh_data: object) -> str:
-    """Return a stable fingerprint for a mesh's UV topology and vertex normals."""
+    """Return a stable fingerprint for mesh geometry, UVs, topology and normals."""
     digest = hashlib.sha256()
-    for name in ("uvs", "faces", "normals"):
+    for name in ("positions", "uvs", "faces", "normals"):
         if not hasattr(mesh_data, name):
             raise TypeError(f"Mesh data is missing required buffer: {name}")
         array = np.ascontiguousarray(np.asarray(getattr(mesh_data, name)))
