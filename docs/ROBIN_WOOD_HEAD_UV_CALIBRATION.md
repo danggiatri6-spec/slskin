@@ -20,3 +20,8 @@ These anatomical target points are a reference calibration, not yet automaticall
 ## Compatibility
 
 This calibration applies to the bundled classic SL system head mesh. EvoX and third-party heads must use their own imported mesh UVs and mesh-specific calibration; they must not silently inherit classic SL UV coordinates.
+
+
+## Imported head profiles
+
+Photo2Skin now accepts an optional `head_mesh` on `Photo2SkinPipeline`. Its own UVs, triangle indices and normals are used to rasterize the front-facing UV mask. The pipeline deliberately rejects an imported head mesh unless mesh-specific `custom_pairs` are supplied. This prevents a third-party/EvoX mesh from silently receiving classic SL anatomical target coordinates. The mesh-specific correspondence set must be calibrated for that head before processing.
