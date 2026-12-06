@@ -19,7 +19,8 @@ from slskin_core.history import HistoryDAG
 from slskin_core.mesh.mesh_model import SLMeshData
 from slskin_core.morph.morph_engine import MorphEngine
 from slskin_core.paint_engine import PaintEngine
-from slskin_core.photo2skin.detector_factory import create_landmark_detector\nfrom slskin_core.photo2skin.photo2skin_pipeline import Photo2SkinPipeline, Photo2SkinResult
+from slskin_core.photo2skin.detector_factory import create_landmark_detector
+from slskin_core.photo2skin.photo2skin_pipeline import Photo2SkinPipeline, Photo2SkinResult
 from slskin_core.photo2skin.photo_parser import PhotoInput
 from slskin_core.project_io import load_project, save_project
 from slskin_core.test_assets import generate_test_uv_texture
