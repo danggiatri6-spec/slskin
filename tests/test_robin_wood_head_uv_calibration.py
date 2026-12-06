@@ -3,7 +3,9 @@ import numpy as np
 from slskin_core.photo2skin.landmark_detector import FacialLandmarks
 from slskin_core.photo2skin.photo_alignment import (
     _build_sl_head_tps_correspondences,
+    MeshUVCalibrationProfile,
     build_mesh_alignment_pairs,
+    mesh_uv_fingerprint,
 )
 from slskin_core.photo2skin.uv_projection import (
     mesh_front_face_uv_mask,
@@ -117,3 +119,32 @@ def test_mesh_alignment_rejects_invalid_barycentric_weights():
             {"nose": (0.5, 0.5)},
             {"nose": (0, (0.5, 0.5, 0.5))},
         )
+
+
+def test_mesh_calibration_profile_is_bound_to_exact_mesh_uv_topology():
+    import pytest
+
+    from slskin_core.photo2skin.photo2skin_pipeline import Photo2SkinPipeline
+
+    class ImportedMesh:
+        uvs = np.array([[0.2, 0.2], [0.8, 0.2], [0.5, 0.8]], dtype=np.float32)
+        faces = np.array([[0, 1, 2]], dtype=np.int32)
+        normals = np.array([[0, 0, 1], [0, 0, 1], [0, 0, 1]], dtype=np.float32)
+
+    mesh = ImportedMesh()
+    anchors = {
+        name: (0, (1.0, 0.0, 0.0))
+        for name in ("left_eye", "right_eye", "nose_tip", "mouth_left", "mouth_right", "chin")
+    }
+    profile = MeshUVCalibrationProfile(
+        mesh_fingerprint=mesh_uv_fingerprint(mesh),
+        anchor_faces=anchors,
+    )
+
+    Photo2SkinPipeline(head_mesh=mesh, mesh_calibration=profile)
+
+    changed_mesh = ImportedMesh()
+    changed_mesh.uvs = changed_mesh.uvs.copy()
+    changed_mesh.uvs[0, 0] = 0.25
+    with pytest.raises(ValueError, match="does not match"):
+        Photo2SkinPipeline(head_mesh=changed_mesh, mesh_calibration=profile)
