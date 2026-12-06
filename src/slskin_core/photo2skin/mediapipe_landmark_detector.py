@@ -103,6 +103,10 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
             ) from exc
         return model_path
 
+    def warm_up(self) -> None:
+        """Load the optional native runtime and model, raising if the backend is unusable."""
+        self._ensure_landmarker()
+
     def _ensure_landmarker(self) -> None:
         if self._landmarker is not None:
             return
