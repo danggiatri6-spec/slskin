@@ -123,8 +123,8 @@ class CreatorWorkspace(QWidget):
         self.region_combo.currentIndexChanged.connect(self._on_3d_region_changed)
 
         self.body_preset_combo = QComboBox()
-        self.body_preset_combo.addItem("内置模型：SL Female (女)", "female")
-        self.body_preset_combo.addItem("内置模型：SL Male (男)", "male")
+        self.body_preset_combo.addItem("SL 原生模型：Female (女)", "female")
+        self.body_preset_combo.addItem("SL 原生模型：Male (男)", "male")
         self.body_preset_combo.currentIndexChanged.connect(self._on_body_preset_changed)
 
         for w in (

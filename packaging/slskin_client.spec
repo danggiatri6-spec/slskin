@@ -7,7 +7,7 @@ a = Analysis(
     ["../src/slskin_client/main.py"],
     pathex=["../src"],
     binaries=[],
-    datas=[],
+    datas=[("../src/slskin_core/sl_native_assets", "slskin_core/sl_native_assets")],
     hiddenimports=[
         "moderngl",
         "glcontext",

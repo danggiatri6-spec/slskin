@@ -71,11 +71,16 @@ def _loft_part(
 
 
 def generate_builtin_sl_avatar(gender: AvatarGender = "female") -> SLMeshData:
-    """Generate a built-in Female or Male SL-proportioned humanoid body+head proxy mesh.
+    """Load the official Second Life native System Avatar (.llm) with native SLUVs.
 
-    Note: `profile.is_procedural_proxy=True` — this is a built-in parametric humanoid proxy,
-    not a third-party commercial Linden Lab / Bento developer kit `.dae`.
+    Falls back to parametric proxy only if `.llm` assets are absent.
     """
+    try:
+        from slskin_core.mesh.llm_importer import load_native_sl_avatar
+
+        return load_native_sl_avatar(gender)
+    except FileNotFoundError:
+        pass
     is_female = gender == "female"
 
     # Anatomical proportions in [-0.95 .. +0.95] vertical space (Y-up)

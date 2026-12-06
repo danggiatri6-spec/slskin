@@ -221,8 +221,10 @@ def test_m7_2_builtin_female_and_male_sl_avatars_and_ui_switch(tmp_path: Path) -
 
     female = generate_builtin_sl_avatar("female")
     male = generate_builtin_sl_avatar("male")
-    assert female.profile.is_procedural_proxy is True
-    assert male.profile.is_procedural_proxy is True
+    assert female.profile.is_procedural_proxy is False
+    assert male.profile.is_procedural_proxy is False
+    assert female.profile.source_format == "llm"
+    assert len(female.positions) == 4320
     # Male shoulders/width are noticeably broader than female
     assert float(np.max(male.positions[:, 0])) > float(np.max(female.positions[:, 0]))
 
@@ -234,7 +236,7 @@ def test_m7_2_builtin_female_and_male_sl_avatars_and_ui_switch(tmp_path: Path) -
     _ = QApplication.instance() or QApplication(sys.argv[:1])
     win = MainWindow()
     ws = win.creator_ws
-    assert ws._session.active_mesh.profile.name == "sl_female_builtin_proxy"
+    assert ws._session.active_mesh.profile.name == "sl_native_female"
     ws.body_preset_combo.setCurrentIndex(1)
-    assert ws._session.active_mesh.profile.name == "sl_male_builtin_proxy"
+    assert ws._session.active_mesh.profile.name == "sl_native_male"
     win.close()

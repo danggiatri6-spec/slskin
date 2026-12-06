@@ -27,7 +27,7 @@ def test_m7_viewer_export_package_readiness(tmp_path: Path) -> None:
     """Verify independent COLLADA 1.4.1 + PNG/TGA + Manifest export bundle."""
     session = ProjectSession()
     mesh = session.active_mesh
-    assert mesh.profile.is_procedural_proxy is True
+    assert mesh.profile.source_format == "llm"
 
     textures = {SkinUVDomain.HEAD: generate_test_uv_texture(SkinUVDomain.HEAD, size=256)}
     manifest = export_viewer_upload_package(
@@ -41,8 +41,8 @@ def test_m7_viewer_export_package_readiness(tmp_path: Path) -> None:
         assert (bundle_dir / fname).exists()
     assert (bundle_dir / "export_manifest.json").exists()
 
-    # Honest flags: procedural proxy & no live SL Viewer upload
-    assert manifest.is_procedural_proxy is True
+    # Honest flags: native SL .llm mesh & no live SL Viewer upload
+    assert manifest.is_procedural_proxy is False
     assert manifest.sl_viewer_import_verified is False
     assert manifest.dae_report.dae_self_check_passed is True
 
