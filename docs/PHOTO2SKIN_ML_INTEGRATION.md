@@ -48,3 +48,13 @@ pip install -e ".[photo_ml]"
 - Photo2Skin 工作区将完整照片结果保留为基础图层，并额外创建左右眼、眉毛、鼻子、嘴唇可编辑图层。
 - 该阶段采用锚点椭圆区域作为跨照片的稳定初版；后续应以 FaceMesh 多点轮廓替换，特别是眼睑、眉弓和唇缘，以提升边界精度。
 - 测试覆盖遮罩独立性、非空性、尺寸和 UV 投射输出。
+
+
+## MediaPipe Tasks runtime
+
+- Optional extra: `pip install -e ".[photo_ml]"` (MediaPipe 1.2.3).
+- Uses the current MediaPipe Tasks FaceLandmarker API rather than the removed legacy `solutions.face_mesh` API.
+- The official `face_landmarker.task` model is downloaded on first ML inference and cached at `~/.cache/slskin/models`.
+- Set `SLSKIN_FACE_LANDMARKER_MODEL` to use a pre-downloaded model file or an offline deployment asset.
+- If the package, model download, or inference is unavailable, the per-photo detector falls back to the heuristic landmark backend.
+- Semantic eye, brow, nose, and lip contours are transformed through the same distortion correction and TPS mapping as the source photo.
