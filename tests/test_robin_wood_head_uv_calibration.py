@@ -111,8 +111,8 @@ def test_mesh_alignment_anchors_resolve_uv_by_barycentric_coordinates():
 
     pairs = build_mesh_alignment_pairs(ImportedMesh(), photo_points, anchors)
 
-    assert pairs[0].uv == (0.2, 0.2)
-    assert pairs[1].uv == (0.8, 0.2)
+    assert np.allclose(pairs[0].uv, (0.2, 0.2), atol=1e-7)
+    assert np.allclose(pairs[1].uv, (0.8, 0.2), atol=1e-7)
     assert len(pairs) == 7
 
 
