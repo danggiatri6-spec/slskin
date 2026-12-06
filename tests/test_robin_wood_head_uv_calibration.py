@@ -7,6 +7,7 @@ from slskin_core.photo2skin.photo_alignment import (
     build_mesh_alignment_pairs,
     build_photo_alignment_points,
     mesh_uv_fingerprint,
+    locate_uv_triangle_barycentric,
 )
 from slskin_core.photo2skin.uv_projection import (
     mesh_front_face_uv_mask,
@@ -198,3 +199,51 @@ def test_photo_alignment_points_include_full_face_contour_controls():
     assert len(points) == 29
     assert "temple_left" in points
     assert "jaw_right" in points
+
+
+
+def test_uv_click_resolves_to_mesh_face_and_barycentric_coordinates():
+    class ImportedMesh:
+        faces = np.array([[0, 1, 2], [1, 3, 2]], dtype=np.int32)
+        uvs = np.array(
+            [[0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]],
+            dtype=np.float32,
+        )
+
+    face_index, weights = locate_uv_triangle_barycentric(
+        ImportedMesh(), (0.3, 0.3)
+    )
+
+    assert face_index == 0
+    assert np.allclose(weights, (0.5, 0.25, 0.25), atol=1e-6)
+
+
+def test_uv_click_prefers_interior_triangle_on_shared_edge():
+    class ImportedMesh:
+        faces = np.array([[0, 1, 2], [1, 3, 2]], dtype=np.int32)
+        uvs = np.array(
+            [[0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]],
+            dtype=np.float32,
+        )
+
+    face_index, weights = locate_uv_triangle_barycentric(
+        ImportedMesh(), (0.5, 0.5)
+    )
+
+    assert face_index in (0, 1)
+    assert np.isclose(sum(weights), 1.0)
+    assert min(weights) >= 0.0
+
+
+def test_uv_click_rejects_points_outside_mesh_uv_islands():
+    import pytest
+
+    class ImportedMesh:
+        faces = np.array([[0, 1, 2]], dtype=np.int32)
+        uvs = np.array(
+            [[0.1, 0.1], [0.4, 0.1], [0.1, 0.4]],
+            dtype=np.float32,
+        )
+
+    with pytest.raises(ValueError, match="No mesh UV triangle"):
+        locate_uv_triangle_barycentric(ImportedMesh(), (0.8, 0.8))
