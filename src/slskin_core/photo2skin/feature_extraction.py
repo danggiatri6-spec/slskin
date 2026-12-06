@@ -53,15 +53,28 @@ def build_photo_feature_masks(
         mask = Image.new("L", (width, height), 0)
         draw = ImageDraw.Draw(mask)
         cx, cy = float(center[0] * width), float(center[1] * height)
-        draw.ellipse(
-            (
-                cx - radius_x * width,
-                cy - radius_y * height,
-                cx + radius_x * width,
-                cy + radius_y * height,
-            ),
-            fill=255,
-        )
+        contours = landmarks.feature_contours.get(name, [])
+        if len(contours) >= 3:
+            if name == "eyebrows" and len(contours) >= 6:
+                split_at = len(contours) // 2
+                polygons = (contours[:split_at], contours[split_at:])
+            else:
+                polygons = (contours,)
+            for polygon in polygons:
+                draw.polygon(
+                    [(point[0] * width, point[1] * height) for point in polygon],
+                    fill=255,
+                )
+        else:
+            draw.ellipse(
+                (
+                    cx - radius_x * width,
+                    cy - radius_y * height,
+                    cx + radius_x * width,
+                    cy + radius_y * height,
+                ),
+                fill=255,
+            )
         blur = max(1.0, min(width, height) * 0.006)
         masks[name] = np.asarray(
             mask.filter(ImageFilter.GaussianBlur(radius=blur)), dtype=np.float32
