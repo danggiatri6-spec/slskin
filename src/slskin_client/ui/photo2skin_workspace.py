@@ -197,13 +197,23 @@ class Photo2SkinWorkspace(QWidget):
                 if target_domain == SkinUVDomain.HEAD
                 else None
             )
-            pipeline = Photo2SkinPipeline(
-                face_detector=detector_pipeline.face_detector,
-                landmark_detector=detector_pipeline.landmark_detector,
-                head_mesh=mesh if calibration is not None else None,
-                mesh_calibration=calibration,
-            )
-            result = pipeline.run(
+            if calibration is not None:
+                required_anchors = {
+                    "eye_center_left", "eye_center_right", "nose_tip",
+                    "mouth_corner_left", "mouth_corner_right", "chin",
+                }
+                missing = sorted(required_anchors - set(calibration.anchor_faces))
+                if missing:
+                    self.status_box.append("[校准未完成] 缺少核心锚点：" + "、".join(missing))
+                    return
+            try:
+                pipeline = Photo2SkinPipeline(
+                    face_detector=detector_pipeline.face_detector,
+                    landmark_detector=detector_pipeline.landmark_detector,
+                    head_mesh=mesh if calibration is not None else None,
+                    mesh_calibration=calibration,
+                )
+                result = pipeline.run(
                 domain_photos,
                 base_img,
                 target_size=res_int,
