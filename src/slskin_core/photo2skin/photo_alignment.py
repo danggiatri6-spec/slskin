@@ -17,6 +17,47 @@ class AlignmentPointPair(BaseModel):
     uv: tuple[float, float]
 
 
+
+def build_mesh_alignment_pairs(
+    mesh_data: object,
+    photo_points: dict[str, tuple[float, float]],
+    anchor_faces: dict[str, tuple[int, tuple[float, float, float]]],
+) -> list[AlignmentPointPair]:
+    """Resolve per-head anatomical anchors from mesh face/barycentric UV references.
+
+    Each anchor is bound to a triangle in the selected head mesh, avoiding
+    hard-coded Robin Wood pixel coordinates. The face index and barycentric
+    coordinates are stored in a head-specific calibration profile by the caller.
+    """
+    if set(photo_points) != set(anchor_faces):
+        missing = sorted(set(photo_points) - set(anchor_faces))
+        extra = sorted(set(anchor_faces) - set(photo_points))
+        raise ValueError(f"Photo/mesh anchor names differ; missing={missing}, extra={extra}")
+
+    faces = np.asarray(getattr(mesh_data, "faces"), dtype=np.int64)
+    uvs = np.asarray(getattr(mesh_data, "uvs"), dtype=np.float64)
+    pairs: list[AlignmentPointPair] = []
+    for name, photo_xy in photo_points.items():
+        face_index, barycentric = anchor_faces[name]
+        if face_index < 0 or face_index >= len(faces):
+            raise ValueError(f"Mesh anchor '{name}' references invalid face {face_index}")
+        weights = np.asarray(barycentric, dtype=np.float64)
+        if weights.shape != (3,) or not np.isfinite(weights).all():
+            raise ValueError(f"Mesh anchor '{name}' must have three finite barycentric weights")
+        if np.any(weights < -1e-6) or not np.isclose(float(np.sum(weights)), 1.0, atol=1e-4):
+            raise ValueError(f"Mesh anchor '{name}' barycentric weights must be nonnegative and sum to 1")
+        uv = weights @ uvs[faces[face_index]]
+        if not np.isfinite(uv).all() or np.any(uv < 0.0) or np.any(uv > 1.0):
+            raise ValueError(f"Mesh anchor '{name}' resolves outside the 0..1 UV tile")
+        pairs.append(
+            AlignmentPointPair(
+                photo_xy=photo_xy,
+                uv=(float(uv[0]), float(uv[1])),
+            )
+        )
+    return pairs
+
+
 def _solve_affine_2d(
     src_pts: np.ndarray, dst_pts: np.ndarray
 ) -> tuple[float, float, float, float, float, float]:
