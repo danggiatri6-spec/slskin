@@ -6,9 +6,9 @@ It deliberately does not apply bone transforms or mutate mesh geometry.
 
 from __future__ import annotations
 
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
-import xml.etree.ElementTree as ET
 
 
 @dataclass(frozen=True)
@@ -57,15 +57,21 @@ class AvatarDefinition:
         return {parameter.name: parameter for parameter in self.parameters}
 
 
-def _parse_vector(value: str | None, *, field: str, parameter_name: str) -> tuple[float, float, float] | None:
+def _parse_vector(
+    value: str | None, *, field: str, parameter_name: str
+) -> tuple[float, float, float] | None:
     if value is None:
         return None
     try:
         parts = tuple(float(part) for part in value.split())
     except ValueError as exc:
-        raise ValueError(f"Invalid {field} vector for avatar parameter {parameter_name!r}.") from exc
+        raise ValueError(
+            f"Invalid {field} vector for avatar parameter {parameter_name!r}."
+        ) from exc
     if len(parts) != 3:
-        raise ValueError(f"{field} for avatar parameter {parameter_name!r} must have 3 values.")
+        raise ValueError(
+            f"{field} for avatar parameter {parameter_name!r} must have 3 values."
+        )
     return parts  # type: ignore[return-value]
 
 
