@@ -45,7 +45,9 @@ def build_mesh_alignment_pairs(
         if weights.shape != (3,) or not np.isfinite(weights).all():
             raise ValueError(f"Mesh anchor '{name}' must have three finite barycentric weights")
         if np.any(weights < -1e-6) or not np.isclose(float(np.sum(weights)), 1.0, atol=1e-4):
-            raise ValueError(f"Mesh anchor '{name}' barycentric weights must be nonnegative and sum to 1")
+            raise ValueError(
+                f"Mesh anchor '{name}' barycentric weights must be nonnegative and sum to 1"
+            )
         uv = weights @ uvs[faces[face_index]]
         if not np.isfinite(uv).all() or np.any(uv < 0.0) or np.any(uv > 1.0):
             raise ValueError(f"Mesh anchor '{name}' resolves outside the 0..1 UV tile")
