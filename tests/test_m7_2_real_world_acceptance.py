@@ -240,3 +240,31 @@ def test_m7_2_builtin_female_and_male_sl_avatars_and_ui_switch(tmp_path: Path) -
     ws.body_preset_combo.setCurrentIndex(1)
     assert ws._session.active_mesh.profile.name == "sl_native_male"
     win.close()
+
+
+def test_m7_2_separate_head_upper_lower_skin_import_and_3d_domains(tmp_path: Path) -> None:
+    from slskin_core.assets import SkinUVDomain
+
+    _ = QApplication.instance() or QApplication(sys.argv[:1])
+    win = MainWindow()
+    ws = win.creator_ws
+    assert ws.texture_editor.import_domain_skin_btn.isEnabled() is True
+
+    colors = {
+        SkinUVDomain.HEAD: (230, 180, 155, 255),
+        SkinUVDomain.UPPER_BODY: (185, 135, 115, 255),
+        SkinUVDomain.LOWER_BODY: (145, 105, 90, 255),
+    }
+    for dom, rgba in colors.items():
+        p = tmp_path / f"{dom.value}.png"
+        Image.new("RGBA", (128, 128), rgba).save(p)
+        ws.import_skin_texture(str(p), domain=dom)
+
+    head_px = np.array(ws._session.get_preview_texture(SkinUVDomain.HEAD))[64, 64]
+    upper_px = np.array(ws._session.get_preview_texture(SkinUVDomain.UPPER_BODY))[64, 64]
+    lower_px = np.array(ws._session.get_preview_texture(SkinUVDomain.LOWER_BODY))[64, 64]
+    assert tuple(int(c) for c in head_px) == colors[SkinUVDomain.HEAD]
+    assert tuple(int(c) for c in upper_px) == colors[SkinUVDomain.UPPER_BODY]
+    assert tuple(int(c) for c in lower_px) == colors[SkinUVDomain.LOWER_BODY]
+    assert set(ws.viewport._domain_face_ranges.keys()) == {"head", "upper_body", "lower_body"}
+    win.close()

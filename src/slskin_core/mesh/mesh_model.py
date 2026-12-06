@@ -62,6 +62,7 @@ class SLMeshData:
         skin_weights: SkinWeightTable | None = None,
         coord_meta: CoordinateSystemMeta | None = None,
         scene_nodes: list[str] | None = None,
+        domain_face_ranges: dict[str, tuple[int, int]] | None = None,
     ) -> None:
         self.positions = positions.astype(np.float32)
         self.normals = normals.astype(np.float32)
@@ -78,6 +79,7 @@ class SLMeshData:
         self.skin_weights = skin_weights or SkinWeightTable(vertex_count=len(positions))
         self.coord_meta = coord_meta or CoordinateSystemMeta(source_up_axis=profile.up_axis)
         self.scene_nodes = list(scene_nodes or [])
+        self.domain_face_ranges: dict[str, tuple[int, int]] = dict(domain_face_ranges or {})
 
     def to_interleaved_vbo(self) -> tuple[np.ndarray, np.ndarray]:
         """Return (N, 8) interleaved float32 array (x,y,z,nx,ny,nz,u,v) and flat int32 indices."""

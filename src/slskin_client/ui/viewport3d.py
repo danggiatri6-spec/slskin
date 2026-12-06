@@ -105,6 +105,9 @@ class Viewport3D(QOpenGLWidget):
         self._prog: moderngl.Program | None = None
         self._vao: moderngl.VertexArray | None = None
         self._tex: moderngl.Texture | None = None
+        self._domain_textures: dict[str, moderngl.Texture] = {}
+        self._pending_domain_images: dict[str, Image.Image] = {}
+        self._domain_face_ranges: dict[str, tuple[int, int]] = {}
         self._pending_image: Image.Image = generate_test_uv_texture(size=256)
         self._mesh_vertices, self._mesh_indices = generate_test_avatar_mesh()
 
@@ -149,6 +152,22 @@ class Viewport3D(QOpenGLWidget):
             self.doneCurrent()
         self.update()
 
+    def set_domain_textures(self, textures: dict[str, Image.Image]) -> None:
+        """Upload independent 3D textures per SL domain ('head', 'upper_body', 'lower_body')."""
+        self._pending_domain_images = {k: v.convert("RGBA") for k, v in textures.items()}
+        if self._ctx is not None:
+            self.makeCurrent()
+            for dom, img in self._pending_domain_images.items():
+                old = self._domain_textures.get(dom)
+                if old is not None:
+                    old.release()
+                rgba = img.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+                tex = self._ctx.texture(rgba.size, 4, rgba.tobytes())
+                tex.build_mipmaps()
+                self._domain_textures[dom] = tex
+            self.doneCurrent()
+        self.update()
+
     def set_appearance_preview(
         self,
         *,
@@ -177,6 +196,12 @@ class Viewport3D(QOpenGLWidget):
         )
         self._upload_mesh_buffers()
         self._upload_texture(self._pending_image)
+        if self._pending_domain_images:
+            for dom, img in self._pending_domain_images.items():
+                rgba = img.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+                tex = self._ctx.texture(rgba.size, 4, rgba.tobytes())
+                tex.build_mipmaps()
+                self._domain_textures[dom] = tex
         self.mesh_loaded = True
 
     def _upload_mesh_buffers(self) -> None:
@@ -196,12 +221,14 @@ class Viewport3D(QOpenGLWidget):
         normals: np.ndarray,
         uvs: np.ndarray,
         faces: np.ndarray,
+        domain_face_ranges: dict[str, tuple[int, int]] | None = None,
     ) -> None:
         """Update real 3D mesh vertices/normals/UVs (from SL Mesh import or MorphEngine)."""
         n = len(positions)
         uv = uvs if len(uvs) == n else np.zeros((n, 2), dtype=np.float32)
         self._mesh_vertices = np.hstack([positions, normals, uv]).astype(np.float32)
         self._mesh_indices = faces.reshape(-1).astype(np.int32)
+        self._domain_face_ranges = dict(domain_face_ranges or {})
         if self._ctx is not None:
             self.makeCurrent()
             self._upload_mesh_buffers()
@@ -226,15 +253,26 @@ class Viewport3D(QOpenGLWidget):
         view = _view_matrix(self._yaw, self._pitch, self._distance, self._pan_x, self._pan_y)
         mvp = (proj @ view).T.astype("f4")
 
-        if self._tex is not None:
-            self._tex.use(location=0)
-            self._prog["u_tex"].value = 0
-
         self._prog["u_mvp"].write(mvp.tobytes())
         self._prog["u_jaw_scale"].value = self._jaw_scale
         self._prog["u_nose_proj"].value = self._nose_proj
         self._prog["u_region_highlight"].value = 1.0 if self._selected_region == "body" else 0.0
-        self._vao.render(moderngl.TRIANGLES)
+        if self._domain_face_ranges and self._domain_textures:
+            for dom, (f_start, f_end) in self._domain_face_ranges.items():
+                tex = self._domain_textures.get(dom) or self._tex
+                if tex is not None:
+                    tex.use(location=0)
+                    self._prog["u_tex"].value = 0
+                self._vao.render(
+                    moderngl.TRIANGLES,
+                    vertices=(f_end - f_start) * 3,
+                    first=f_start * 3,
+                )
+        else:
+            if self._tex is not None:
+                self._tex.use(location=0)
+                self._prog["u_tex"].value = 0
+            self._vao.render(moderngl.TRIANGLES)
 
     def current_mvp(self) -> np.ndarray:
         w = max(self.width(), 1)

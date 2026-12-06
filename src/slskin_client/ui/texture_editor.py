@@ -295,6 +295,7 @@ class TextureEditorView(QWidget):
     preset_selected = Signal(str)
     mirror_toggled = Signal(bool)
     selection_action = Signal(str, object)
+    import_skin_requested = Signal(object)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -309,6 +310,12 @@ class TextureEditorView(QWidget):
         self.domain_combo.addItem("下半身 (Lower)", SkinUVDomain.LOWER_BODY)
         self.domain_combo.currentIndexChanged.connect(self._on_domain_changed)
         bar.addWidget(self.domain_combo)
+
+        self.import_domain_skin_btn = QPushButton("导入当前域皮肤")
+        self.import_domain_skin_btn.clicked.connect(
+            lambda: self.import_skin_requested.emit(self.domain_combo.currentData())
+        )
+        bar.addWidget(self.import_domain_skin_btn)
 
         self.canvas = _TextureCanvas(self)
 

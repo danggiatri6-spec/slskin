@@ -207,7 +207,9 @@ def load_native_sl_avatar(
     all_weights: list[VertexWeightEntry] = []
     mat_groups: list[str] = []
     sha_parts: list[str] = []
+    domain_face_ranges: dict[str, tuple[int, int]] = {}
     v_offset = 0
+    f_offset = 0
 
     for dom, fname, male_morph_name in part_specs:
         raw = parse_llm_file(asset_dir / fname)
@@ -227,7 +229,9 @@ def load_native_sl_avatar(
         all_weights.extend(raw.weights)
         mat_groups.append(dom.value)
         sha_parts.append(raw.sha256[:12])
+        domain_face_ranges[dom.value] = (f_offset, f_offset + len(raw.faces))
         v_offset += len(pos_yup)
+        f_offset += len(raw.faces)
 
     pos_arr = np.concatenate(all_pos, axis=0)
     pos_arr[:, 0] -= 0.5 * (float(np.min(pos_arr[:, 0])) + float(np.max(pos_arr[:, 0])))
@@ -263,4 +267,5 @@ def load_native_sl_avatar(
         profile=prof,
         skeleton=skel,
         skin_weights=SkinWeightTable(vertex_count=len(pos_arr), entries=all_weights),
+        domain_face_ranges=domain_face_ranges,
     )

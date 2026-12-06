@@ -169,6 +169,7 @@ class CreatorWorkspace(QWidget):
         self.texture_editor.preset_selected.connect(self._on_preset_selected)
         self.texture_editor.mirror_toggled.connect(self._on_mirror_toggled)
         self.texture_editor.selection_action.connect(self._on_selection_action)
+        self.texture_editor.import_skin_requested.connect(self._on_import_domain_skin)
         self.texture_editor.canvas.stroke_started.connect(self._on_2d_stroke_started)
         self.texture_editor.canvas.stroke_moved.connect(self._on_2d_stroke_moved)
         self.texture_editor.canvas.stroke_ended.connect(self._on_stroke_ended)
@@ -295,6 +296,12 @@ class CreatorWorkspace(QWidget):
         composited = self._session.get_preview_texture(domain)
         self.texture_editor.set_texture(composited)
         self.viewport.set_texture_image(composited)
+        self.viewport.set_domain_textures(
+            {
+                d.value: self._session.get_preview_texture(d)
+                for d in (SkinUVDomain.HEAD, SkinUVDomain.UPPER_BODY, SkinUVDomain.LOWER_BODY)
+            }
+        )
 
     def _active_selection_mask(self):
         doc = self._session.texture_doc
@@ -571,7 +578,9 @@ class CreatorWorkspace(QWidget):
     def _sync_3d_morphs(self) -> None:
         pos, norms = self._session.morph_engine.compute_positions_and_normals()
         mesh = self._session.active_mesh
-        self.viewport.set_mesh_geometry(pos, norms, mesh.uvs, mesh.faces)
+        self.viewport.set_mesh_geometry(
+            pos, norms, mesh.uvs, mesh.faces, domain_face_ranges=mesh.domain_face_ranges
+        )
 
     def _on_sl_mesh_imported(self, imported_mesh) -> None:
         self._session.set_active_mesh(imported_mesh)
@@ -581,6 +590,7 @@ class CreatorWorkspace(QWidget):
             imported_mesh.normals,
             imported_mesh.uvs,
             imported_mesh.faces,
+            domain_face_ranges=imported_mesh.domain_face_ranges,
         )
 
     def _on_export_sl_texture(self, opts: dict) -> None:
@@ -616,12 +626,30 @@ class CreatorWorkspace(QWidget):
             f"SL Viewer 实测={report.sl_viewer_import_verified}"
         )
 
-    def import_skin_texture(self, path: str) -> None:
-        """Import an external skin texture PNG/TGA into the active UV domain base."""
-        domain = self._session.texture_doc.active_domain
+    def _on_import_domain_skin(self, domain: object) -> None:
+        target = (
+            domain
+            if isinstance(domain, SkinUVDomain)
+            else self._session.texture_doc.active_domain
+        )
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            f"为 {target.value} 导入皮肤贴图",
+            "",
+            "Images (*.png *.jpg *.jpeg *.tga *.bmp)",
+        )
+        if path:
+            self.import_skin_texture(path, domain=target)
+
+    def import_skin_texture(
+        self, path: str, domain: SkinUVDomain | None = None
+    ) -> None:
+        """Import an external skin texture PNG/TGA into the target UV domain base."""
+        target_domain = domain or self._session.texture_doc.active_domain
+        self._session.texture_doc.active_domain = target_domain
         res = self._session.paint_engine.width
         img = Image.open(path).convert("RGBA").resize((res, res), Image.Resampling.BILINEAR)
-        self._session.set_base_texture(domain, img)
+        self._session.set_base_texture(target_domain, img)
         self._refresh_composited_textures()
 
     def _on_ai_inpaint_requested(
