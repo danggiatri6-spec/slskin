@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -41,15 +43,27 @@ def save_project(
             sel.raster_mask_ref = rel_mask
 
     manifest_path = root / "project.json"
-    manifest_path.write_text(saved_state.model_dump_json(indent=2), encoding="utf-8")
+    backup_path = root / "project.json.bak"
+    tmp_path = root / "project.json.tmp"
+    if manifest_path.exists():
+        shutil.copy2(manifest_path, backup_path)
+    tmp_path.write_text(saved_state.model_dump_json(indent=2), encoding="utf-8")
+    os.replace(tmp_path, manifest_path)
     return manifest_path
 
 
 def load_project(project_dir: str | Path) -> tuple[AppearanceState, PaintEngine]:
-    """Load `project.json` and restore all PaintLayer RGBA pixel buffers into a PaintEngine."""
+    """Load `project.json` (falling back to `project.json.bak` on crash corruption)."""
     root = Path(project_dir)
     manifest_path = root / "project.json"
-    state = AppearanceState.model_validate_json(manifest_path.read_text(encoding="utf-8"))
+    backup_path = root / "project.json.bak"
+    try:
+        state = AppearanceState.model_validate_json(manifest_path.read_text(encoding="utf-8"))
+    except Exception:
+        if backup_path.exists():
+            state = AppearanceState.model_validate_json(backup_path.read_text(encoding="utf-8"))
+        else:
+            raise
 
     if isinstance(state.texture_doc, dict):
         state.texture_doc = TextureDocument.model_validate(state.texture_doc)

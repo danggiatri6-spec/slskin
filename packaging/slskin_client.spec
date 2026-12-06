@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller specification for packaging the slskin Windows desktop client."""
+"""PyInstaller specification for packaging the SLSkin Windows Release Candidate."""
 
 block_cipher = None
 
@@ -12,11 +12,20 @@ a = Analysis(
         "moderngl",
         "glcontext",
         "PySide6.QtOpenGLWidgets",
+        "slskin_core",
+        "slskin_cloud",
+        "slskin_cloud.engine.providers",
+        "slskin_cloud.engine.llm_router",
+        "slskin_cloud.engine.inpaint",
+        "httpx",
+        "pydantic",
+        "PIL",
+        "numpy",
     ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["fastapi", "uvicorn"],
+    excludes=["pytest", "ruff", "uvicorn"],
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
     cipher=block_cipher,
@@ -33,7 +42,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     console=False,
 )
 coll = COLLECT(
@@ -42,7 +51,7 @@ coll = COLLECT(
     a.zipfiles,
     a.datas,
     strip=False,
-    upx=True,
+    upx=False,
     upx_exclude=[],
     name="slskin-studio",
 )
