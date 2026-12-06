@@ -175,16 +175,22 @@ class Photo2SkinWorkspace(QWidget):
                 seams=seams,
             )
             self._session.last_photo2skin_result = result
-            layer = self._session.texture_doc.add_paint_layer(
-                "Photo2Skin Result", uv_domain=target_domain
-            )
-            self._session.paint_engine.set_layer_buffer(
-                layer.layer_id, np.array(result.texture_rgba, dtype=np.uint8)
-            )
-            self.status_box.append(
-                f"[完成] 覆盖率={result.quality.coverage_ratio:.2%}, "
-                f"平均亮度={result.quality.mean_luminance}, 接缝={len(seams)}"
-            )
+            if not result.quality.passed:
+                self.status_box.append(
+                    f"[未生成] 照片质量检查未通过：{result.quality.rejection_reason or '低置信度'}。"
+                    "原有底图和图层保持不变。"
+                )
+            else:
+                layer = self._session.texture_doc.add_paint_layer(
+                    "Photo2Skin Result", uv_domain=target_domain
+                )
+                self._session.paint_engine.set_layer_buffer(
+                    layer.layer_id, np.array(result.texture_rgba, dtype=np.uint8)
+                )
+                self.status_box.append(
+                    f"[完成] 覆盖率={result.quality.coverage_ratio:.2%}, "
+                    f"平均亮度={result.quality.mean_luminance}, 接缝={len(seams)}"
+                )
         else:
             self.status_box.append(
                 f"[任务] 已生成 Photo2Skin 项目 ({self._session.state.project_id}, "
