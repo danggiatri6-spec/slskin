@@ -117,6 +117,8 @@ class _HeadUVCanvas(QWidget):
 class HeadMeshCalibrationWidget(QWidget):
     """Click anatomical positions on a real head UV atlas and save mesh-bound anchors."""
 
+    profile_changed = Signal(object)
+
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self._mesh = None
@@ -213,6 +215,7 @@ class HeadMeshCalibrationWidget(QWidget):
         self.pick_btn.setChecked(False)
         self.canvas.set_anchors(self._anchor_uvs)
         self._refresh_status(f"已记录 {name}")
+        self.profile_changed.emit(self._profile)
 
     def _remove_anchor(self) -> None:
         name = self.anchor_combo.currentText()
@@ -221,6 +224,7 @@ class HeadMeshCalibrationWidget(QWidget):
             self._profile.anchor_faces.pop(name, None)
         self.canvas.set_anchors(self._anchor_uvs)
         self._refresh_status(f"已删除 {name}")
+        self.profile_changed.emit(self._profile)
 
     def _refresh_status(self, prefix: str = "") -> None:
         if self._mesh is None:
@@ -265,6 +269,7 @@ class HeadMeshCalibrationWidget(QWidget):
             self._anchor_uvs = restored
             self.canvas.set_anchors(restored)
             self._refresh_status(f"已加载 {Path(path).name}")
+            self.profile_changed.emit(self._profile)
         except (OSError, ValueError) as exc:
             self.status_label.setText(f"加载失败：{exc}")
 
