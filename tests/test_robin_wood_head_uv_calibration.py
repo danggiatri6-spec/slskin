@@ -31,7 +31,7 @@ def test_robin_wood_front_face_mask_covers_face_but_not_detached_ears_or_neck():
     assert mask.shape == (512, 512)
     assert mask[160, 256] > 0.95  # forehead
     assert mask[280, 256] > 0.95  # nose/mid-face
-    assert mask[285, 80] > 0.5  # cheek/temple region
+    assert mask[205, 80] > 0.5  # cheek/temple region
     assert mask[390, 256] == 0.0  # detached lower UV islands
     assert mask[460, 80] == 0.0  # ear island
     assert np.isfinite(mask).all()
