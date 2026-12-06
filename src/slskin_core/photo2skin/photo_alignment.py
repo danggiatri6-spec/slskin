@@ -162,15 +162,18 @@ def _build_sl_head_tps_correspondences(
             mouth_mid + 0.045 * fh * v_vec,  # lip_bot
             mr,  # mouth_corner_R
             chin,  # chin
-            eye_mid - 1.35 * ed * u_vec - 0.55 * fh * v_vec,  # outer top-left
-            eye_mid + 1.35 * ed * u_vec - 0.55 * fh * v_vec,  # outer top-right
-            eye_mid - 1.35 * ed * u_vec + 1.25 * fh * v_vec,  # outer bot-left
-            eye_mid + 1.35 * ed * u_vec + 1.25 * fh * v_vec,  # outer bot-right
+            eye_mid - 2.00 * ed * u_vec - 0.62 * fh * v_vec,  # full-face top-left
+            eye_mid + 2.00 * ed * u_vec - 0.62 * fh * v_vec,  # full-face top-right
+            eye_mid - 2.00 * ed * u_vec + 1.18 * fh * v_vec,  # full-face lower-left
+            eye_mid + 2.00 * ed * u_vec + 1.18 * fh * v_vec,  # full-face lower-right
         ],
         dtype=np.float64,
     )
 
-    # Exact native Second Life avatar_head.llm UV landmark anchors (top-down y_img = 1 - v)
+    # Robin Wood 2005 SL Head UV template calibration (1024x1024 reference).
+    # Coordinates below are image-space normalized (top-left origin), not mesh UV v.
+    # The front-face island occupies the upper UV island; ears/neck are separate islands.
+    # Lower-face anchors deliberately extend below the mouth to avoid vertical compression.
     dst_pts = np.array(
         [
             [0.381, 0.192],  # brow_L
@@ -181,19 +184,19 @@ def _build_sl_head_tps_correspondences(
             [0.559, 0.223],  # eye_inner_R
             [0.613, 0.219],  # eye_center_R
             [0.647, 0.221],  # eye_outer_R
-            [0.500, 0.238],  # nose_bridge
-            [0.500, 0.302],  # nose_tip
-            [0.444, 0.312],  # nose_wing_L
-            [0.556, 0.312],  # nose_wing_R
-            [0.437, 0.351],  # mouth_corner_L
-            [0.500, 0.342],  # lip_top
-            [0.500, 0.397],  # lip_bot
-            [0.563, 0.351],  # mouth_corner_R
-            [0.500, 0.491],  # chin
-            [0.140, 0.080],  # outer top-left
-            [0.860, 0.080],  # outer top-right
-            [0.140, 0.560],  # outer bot-left
-            [0.860, 0.560],  # outer bot-right
+            [0.500, 0.252],  # nose_bridge
+            [0.500, 0.326],  # nose_tip
+            [0.442, 0.337],  # nose_wing_L
+            [0.558, 0.337],  # nose_wing_R
+            [0.426, 0.407],  # mouth_corner_L
+            [0.500, 0.394],  # lip_top
+            [0.500, 0.429],  # lip_bot
+            [0.574, 0.407],  # mouth_corner_R
+            [0.500, 0.548],  # chin
+            [0.035, 0.055],  # front-island upper-left extent
+            [0.965, 0.055],  # front-island upper-right extent
+            [0.035, 0.575],  # front-island lower-left extent
+            [0.965, 0.575],  # front-island lower-right extent
         ],
         dtype=np.float64,
     )
