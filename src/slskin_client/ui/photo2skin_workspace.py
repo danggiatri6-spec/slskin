@@ -223,13 +223,6 @@ class Photo2SkinWorkspace(QWidget):
             layer = layer or doc.add_paint_layer("Photo2Skin Result", uv_domain=target_domain)
             result_pixels = np.array(result.texture_rgba.convert("RGBA"), dtype=np.uint8)
             confidence = np.clip(result.confidence_mask, 0.0, 1.0)
-            if confidence.shape != result_pixels.shape[:2]:
-                confidence = np.array(
-                    __import__("PIL").Image.fromarray(confidence, mode="F").resize(
-                        (res_int, res_int), __import__("PIL").Image.Resampling.BILINEAR
-                    ),
-                    dtype=np.float32,
-                )
             result_pixels[..., 3] = np.clip(confidence * 255.0, 0, 255).astype(np.uint8)
             self._session.paint_engine.set_layer_buffer(layer.layer_id, result_pixels)
 
