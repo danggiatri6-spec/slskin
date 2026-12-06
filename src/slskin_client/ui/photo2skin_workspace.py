@@ -1,0 +1,197 @@
+"""Photo2Skin workspace: multi-photo import, landmark/skin parsing, UV projection, and handoff."""
+
+from __future__ import annotations
+
+import numpy as np
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QComboBox,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
+
+from slskin_client.session import ProjectSession
+from slskin_client.ui.texture_editor import pil_to_pixmap
+from slskin_client.ui.viewport3d import Viewport3D
+from slskin_core.assets import SkinUVDomain, TextureResolution
+from slskin_core.photo2skin.photo_parser import PhotoViewAngle, load_photo_input
+from slskin_core.uv import UVIslandDetector
+
+
+class Photo2SkinWorkspace(QWidget):
+    """Photo2Skin workspace connected to Photo2SkinPipeline and shared ProjectSession."""
+
+    open_in_creator_requested = Signal()
+
+    def __init__(self, session: ProjectSession, parent=None) -> None:
+        super().__init__(parent)
+        self._session = session
+
+        root = QHBoxLayout(self)
+
+        left = QWidget(self)
+        left_layout = QVBoxLayout(left)
+        root.addWidget(left, stretch=2)
+
+        left_layout.addWidget(QLabel("<b>Photo2Skin — 照片转换引擎</b>"))
+
+        angle_row = QHBoxLayout()
+        angle_row.addWidget(QLabel("照片视角:"))
+        self.angle_combo = QComboBox()
+        for ang in PhotoViewAngle:
+            self.angle_combo.addItem(ang.value, ang)
+        self.domain_combo = QComboBox()
+        self.domain_combo.addItem("Head", "head")
+        self.domain_combo.addItem("Upper Body", "upper_body")
+        self.domain_combo.addItem("Lower Body", "lower_body")
+        angle_row.addWidget(self.angle_combo)
+        angle_row.addWidget(self.domain_combo)
+        left_layout.addLayout(angle_row)
+
+        photo_row = QHBoxLayout()
+        self.import_photo_btn = QPushButton("导入照片 (JPG/PNG)")
+        self.clear_photos_btn = QPushButton("清空照片")
+        self.import_photo_btn.clicked.connect(self._import_photo_dialog)
+        self.clear_photos_btn.clicked.connect(self._clear_photos)
+        photo_row.addWidget(self.import_photo_btn)
+        photo_row.addWidget(self.clear_photos_btn)
+        left_layout.addLayout(photo_row)
+
+        self.photo_summary_label = QLabel("已导入照片: 0 张")
+        left_layout.addWidget(self.photo_summary_label)
+
+        spec_row = QHBoxLayout()
+        spec_row.addWidget(QLabel("目标贴图规格："))
+        self.res_combo = QComboBox()
+        self.res_combo.addItem("1024 x 1024 (SL 标准)", TextureResolution.RES_1024)
+        self.res_combo.addItem("2048 x 2048 (高清)", TextureResolution.RES_2048)
+        self.res_combo.currentIndexChanged.connect(self._on_resolution_changed)
+        spec_row.addWidget(self.res_combo)
+        left_layout.addLayout(spec_row)
+
+        action_row = QHBoxLayout()
+        self.convert_btn = QPushButton("生成 UV 皮肤贴图")
+        self.accept_btn = QPushButton("接受并转入 Creator")
+        self.prepare_btn = self.convert_btn  # Backward compatibility alias
+        self.open_creator_btn = self.accept_btn
+        self.convert_btn.clicked.connect(self._on_prepare_project)
+        self.accept_btn.clicked.connect(self._on_accept_to_creator)
+        action_row.addWidget(self.convert_btn)
+        action_row.addWidget(self.accept_btn)
+        left_layout.addLayout(action_row)
+
+        left_layout.addWidget(QLabel("<b>头部 / 上半身 / 下半身资产预览</b>"))
+        preview_row = QHBoxLayout()
+        self.head_preview = self._make_preview_card("Head UV")
+        self.upper_preview = self._make_preview_card("Upper Body UV")
+        self.lower_preview = self._make_preview_card("Lower Body UV")
+        preview_row.addWidget(self.head_preview)
+        preview_row.addWidget(self.upper_preview)
+        preview_row.addWidget(self.lower_preview)
+        left_layout.addLayout(preview_row)
+
+        left_layout.addWidget(QLabel("<b>Photo2Skin 管线状态</b>"))
+        self.status_box = QTextEdit()
+        self.status_box.setReadOnly(True)
+        self.status_box.setPlainText("[就绪] 导入正/侧面照片并点击“生成 UV 皮肤贴图”。")
+        left_layout.addWidget(self.status_box, stretch=1)
+
+        right = QWidget(self)
+        right_layout = QVBoxLayout(right)
+        right_layout.addWidget(QLabel("<b>3D 预览区域</b>"))
+        self.viewport = Viewport3D(self)
+        right_layout.addWidget(self.viewport, stretch=1)
+        root.addWidget(right, stretch=3)
+
+        self.refresh_from_session()
+
+    def _make_preview_card(self, title: str) -> QLabel:
+        lbl = QLabel(title)
+        lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lbl.setFixedSize(128, 128)
+        lbl.setStyleSheet("border: 1px solid #555; background: #222; color: #ddd;")
+        return lbl
+
+    def add_photo_file(self, path: str) -> None:
+        angle = self.angle_combo.currentData()
+        domain = str(self.domain_combo.currentData() or "head")
+        meta, img = load_photo_input(path, view_angle=angle, target_domain=domain)
+        self._session.photo_inputs.append((meta, img))
+        self.photo_summary_label.setText(f"已导入照片: {len(self._session.photo_inputs)} 张")
+        self.status_box.append(
+            f"[导入] {meta.format} ({meta.width}x{meta.height}, "
+            f"{meta.view_angle.value}, {meta.target_domain})"
+        )
+
+    def _import_photo_dialog(self) -> None:
+        files, _ = QFileDialog.getOpenFileNames(self, "选择照片", "", "Images (*.png *.jpg *.jpeg)")
+        for f in files:
+            self.add_photo_file(f)
+
+    def _clear_photos(self) -> None:
+        self._session.photo_inputs.clear()
+        self.photo_summary_label.setText("已导入照片: 0 张")
+
+    def _on_resolution_changed(self) -> None:
+        res = self.res_combo.currentData()
+        if isinstance(res, TextureResolution):
+            self._session.state.skin.resolution = res
+            self.status_box.append(f"[规格] 目标贴图规格切换为 {res.value}x{res.value}。")
+
+    def _on_prepare_project(self) -> None:
+        res = self.res_combo.currentData()
+        resolution = res if isinstance(res, TextureResolution) else TextureResolution.RES_1024
+        self._session.create_photo2skin_project(
+            name=f"Photo2Skin ({resolution.value})",
+            resolution=resolution,
+        )
+        if self._session.photo_inputs:
+            mesh = self._session.active_mesh
+            seams = UVIslandDetector.detect_seams(mesh.positions, mesh.uvs, mesh.faces)
+            base_img = self._session.get_base_texture(SkinUVDomain.HEAD)
+            result = self._session.photo2skin_pipeline.run(
+                self._session.photo_inputs,
+                base_img,
+                target_size=int(resolution.value),
+                seams=seams,
+            )
+            self._session.last_photo2skin_result = result
+            layer = self._session.texture_doc.add_paint_layer(
+                "Photo2Skin Result", uv_domain=SkinUVDomain.HEAD
+            )
+            self._session.paint_engine.set_layer_buffer(
+                layer.layer_id, np.array(result.texture_rgba, dtype=np.uint8)
+            )
+            self.status_box.append(
+                f"[完成] 覆盖率={result.quality.coverage_ratio:.2%}, "
+                f"平均亮度={result.quality.mean_luminance}, 接缝={len(seams)}"
+            )
+        else:
+            self.status_box.append(
+                f"[任务] 已生成 Photo2Skin 项目 ({self._session.state.project_id}, "
+                f"{resolution.value}px)。"
+            )
+        self.refresh_from_session()
+
+    def _on_accept_to_creator(self) -> None:
+        self.open_in_creator_requested.emit()
+
+    def refresh_from_session(self) -> None:
+        for lbl, domain in (
+            (self.head_preview, SkinUVDomain.HEAD),
+            (self.upper_preview, SkinUVDomain.UPPER_BODY),
+            (self.lower_preview, SkinUVDomain.LOWER_BODY),
+        ):
+            pix = pil_to_pixmap(self._session.get_preview_texture(domain)).scaled(
+                124,
+                124,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            lbl.setPixmap(pix)
+        self.viewport.set_texture_image(self._session.get_preview_texture(SkinUVDomain.HEAD))

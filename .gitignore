@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local assets / temp / secrets
+*.slskin.tmp
+*.log
+.env
+.env.*
+*.key
+*.pem
+assets/commercial/
+exports/
