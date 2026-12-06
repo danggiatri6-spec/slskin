@@ -98,12 +98,22 @@ def _load_native_front_face_mask(target_size: int) -> np.ndarray:
     )
 
 
-def robin_wood_front_face_mask(target_size: int = 1024) -> np.ndarray:
-    """Return the actual native SL head's front-facing UV triangle mask.
+def mesh_front_face_uv_mask(mesh_data: object, target_size: int = 1024) -> np.ndarray:
+    """Rasterize the supplied mesh's own front-facing UV triangles."""
+    required = ("uvs", "faces", "normals")
+    missing = [name for name in required if not hasattr(mesh_data, name)]
+    if missing:
+        raise TypeError(f"Mesh data is missing required buffers: {', '.join(missing)}")
+    return rasterize_front_uv_island_mask(
+        getattr(mesh_data, "uvs"),
+        getattr(mesh_data, "faces"),
+        getattr(mesh_data, "normals"),
+        target_size,
+    )
 
-    The Robin Wood template is used as a visual reference, but the bundled
-    avatar_head.llm mesh is authoritative for UV island coverage and boundaries.
-    """
+
+def robin_wood_front_face_mask(target_size: int = 1024) -> np.ndarray:
+    """Return the bundled classic SL head's mesh-derived front UV mask."""
     return _load_native_front_face_mask(int(target_size)).copy()
 
 
@@ -115,8 +125,9 @@ def project_photo_to_uv(
     view_angle: PhotoViewAngle = PhotoViewAngle.FRONT,
     target_size: int = 1024,
     custom_pairs: list[AlignmentPointPair] | None = None,
+    mesh_data: object | None = None,
 ) -> tuple[Image.Image, np.ndarray]:
-    """Warp one continuous portrait into the front-facing native SL head UV triangles."""
+    """Warp one continuous portrait into front-facing triangles of the target head UVs."""
     warped_img, warped_mask = warp_photo_to_uv_landmarks(
         photo_rgba, skin_mask, landmarks, target_size=target_size, custom_pairs=custom_pairs
     )
@@ -129,6 +140,10 @@ def project_photo_to_uv(
     else:
         angle_weight = np.ones_like(u_grid)
 
-    island_mask = robin_wood_front_face_mask(target_size)
+    island_mask = (
+        mesh_front_face_uv_mask(mesh_data, target_size)
+        if mesh_data is not None
+        else robin_wood_front_face_mask(target_size)
+    )
     conf = np.clip(warped_mask * angle_weight * island_mask, 0.0, 1.0).astype(np.float32)
     return warped_img, conf
