@@ -154,10 +154,13 @@ class HeadMeshCalibrationWidget(QWidget):
 
         buttons = QHBoxLayout()
         self.remove_btn = QPushButton("删除当前锚点")
+        self.load_btn = QPushButton("加载校准 JSON")
         self.save_btn = QPushButton("保存网格校准 JSON")
         self.remove_btn.clicked.connect(self._remove_anchor)
+        self.load_btn.clicked.connect(self._load_profile)
         self.save_btn.clicked.connect(self._save_profile)
         buttons.addWidget(self.remove_btn)
+        buttons.addWidget(self.load_btn)
         buttons.addWidget(self.save_btn)
         layout.addLayout(buttons)
 
@@ -233,6 +236,37 @@ class HeadMeshCalibrationWidget(QWidget):
         else:
             text += "；核心锚点完整，可用于 Photo2Skin"
         self.status_label.setText(text)
+
+    def _load_profile(self) -> None:
+        if self._mesh is None:
+            self.status_label.setText("请先绑定一个 Head 网格")
+            return
+        path, _ = QFileDialog.getOpenFileName(self, "加载 Head 网格校准", "", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            profile = MeshUVCalibrationProfile.model_validate_json(
+                Path(path).read_text(encoding="utf-8")
+            )
+            if profile.mesh_fingerprint != mesh_uv_fingerprint(self._mesh):
+                raise ValueError("校准文件对应的网格指纹与当前 Head 网格不一致")
+            faces = np.asarray(self._mesh.faces, dtype=np.int64)
+            uvs = np.asarray(self._mesh.uvs, dtype=np.float64)
+            restored: dict[str, tuple[float, float]] = {}
+            for name, (face_index, barycentric) in profile.anchor_faces.items():
+                if face_index < 0 or face_index >= len(faces):
+                    raise ValueError(f"锚点 {name} 引用了无效三角面")
+                weights = np.asarray(barycentric, dtype=np.float64)
+                if weights.shape != (3,) or not np.isclose(weights.sum(), 1.0):
+                    raise ValueError(f"锚点 {name} 的重心坐标无效")
+                uv = weights @ uvs[faces[face_index]]
+                restored[name] = (float(uv[0]), float(uv[1]))
+            self._profile = profile
+            self._anchor_uvs = restored
+            self.canvas.set_anchors(restored)
+            self._refresh_status(f"已加载 {Path(path).name}")
+        except (OSError, ValueError) as exc:
+            self.status_label.setText(f"加载失败：{exc}")
 
     def _save_profile(self) -> None:
         if self._profile is None or not self._profile.anchor_faces:
