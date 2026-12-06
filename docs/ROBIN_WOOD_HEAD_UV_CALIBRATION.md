@@ -38,3 +38,8 @@ For a mesh-specific anatomical calibration, `build_mesh_alignment_pairs` resolve
 - Explicit custom correspondences remain available for advanced workflows. A custom mesh without a matching profile or explicit correspondences is rejected.
 
 The profile provides a safe, reusable calibration mechanism. It does not automatically discover where the eyes, nose or mouth are on an arbitrary mesh: a calibration author must still identify the correct mesh triangles and barycentric positions once per head.
+
+
+## Dense full-face controls
+
+The photo side can now generate 29 named control points from the detected facial landmarks: brow/eye contours, nose bridge/tip/wings, lip contours, chin, face boundary, hairline, temples, cheeks and jaw. A per-head calibration profile may provide any subset of these controls, but must include both eye centers, nose tip, both mouth corners and chin. The pipeline resolves the profile's triangle/barycentric UV references and feeds all supplied controls into the TPS warp. Profiles with more contour controls constrain the warp over the entire face rather than relying only on six central points.
