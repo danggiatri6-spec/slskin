@@ -39,6 +39,12 @@ jobs:
           $exe = Resolve-Path packaging/dist/slskin-studio/slskin-studio.exe
           & $exe --smoke-test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Smoke-test bundled MediaPipe model
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path packaging/dist/slskin-studio/slskin-studio.exe
+          & $exe --photo-ml-smoke-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Archive standalone application
         shell: pwsh
         run: |
