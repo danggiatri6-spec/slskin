@@ -4,8 +4,8 @@ from slskin_core.photo2skin.feature_extraction import (
     build_photo_feature_masks,
     project_feature_masks_to_uv,
 )
-from slskin_core.photo2skin.face_detector import FaceDetectionResult
 from slskin_core.photo2skin.distortion_correction import correct_face_photo_distortion
+from slskin_core.photo2skin.face_detector import FaceDetectionResult
 from slskin_core.photo2skin.landmark_detector import FacialLandmarks
 
 
