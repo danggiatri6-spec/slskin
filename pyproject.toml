@@ -31,6 +31,7 @@ photo_ml = [
 ]
 packaging = [
     "pyinstaller==6.12.0",
+    "mediapipe==1.2.3",
 ]
 
 [project.scripts]
