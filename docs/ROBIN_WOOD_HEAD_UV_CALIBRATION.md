@@ -1,21 +1,22 @@
-# Robin Wood SL Head UV calibration
+# Robin Wood / native Second Life Head UV calibration
 
-Reference: the 1024x1024 Robin Wood / SL Avatar Head UV template supplied in the Photo2Skin project conversation.
+The supplied Robin Wood 2005 head template is retained as the visual reference for anatomical layout. The actual texture-island boundary is now derived from the bundled native Second Life `avatar_head.llm` mesh, not copied from a hand-drawn polygon.
 
-## Mapping contract
+## Mesh-derived UV mask
 
-- The large upper UV island is the continuous front-face target.
-- Detached lower islands (ears and neck) are not painted by a frontal portrait.
-- The wireframe and colored island borders in the reference are calibration guides, not skin pixels.
-- One complete portrait is warped into the front-face island. Eyes, nose, lips, cheeks and forehead remain connected source pixels.
-- The UV image coordinates in the calibration are normalized from the top-left. Conversion to mesh UV (where V is bottom-up) happens only at the mesh/UV boundary.
+- `load_native_sl_avatar(domain=HEAD)` loads the official native head mesh.
+- The loader exposes its real UV vertices, triangle indices and vertex normals.
+- SLSkin's coordinate conversion maps the Second Life +X-forward direction to viewer +Z-forward.
+- `rasterize_front_uv_island_mask` selects front-facing triangles by averaged vertex normal, maps mesh V (bottom-up) to image Y (top-down), and rasterizes the triangles with antialiased edges.
+- The result is cached by output resolution and used by the photo projection pipeline.
+- Detached back-facing/side-facing UV islands are excluded by triangle orientation rather than guessed from a static 2D ellipse.
 
-## Calibration anchors
+## Current anatomical warp anchors
 
-The anatomical control points are aligned to the visible template: eye line near y=0.22, nose tip near y=0.326, mouth near y=0.407, and chin near y=0.515. The full-face outer controls extend to x=0.035..0.965 and y=0.055..0.575.
+The photo warp still uses the Robin Wood reference's calibrated anatomical target points for brows, eyes, nose, lips, chin, hairline, temples, cheeks and jaw. The mesh-derived mask now guarantees that output is clipped to actual front-facing native-head UV triangles.
 
-The face-island silhouette is encoded in `uv_projection.py` as an antialiased polygon. Additional TPS contour anchors constrain the hairline, temples, cheeks and jaw rather than stretching between only four corner controls. It intentionally stops above the detached ear/neck islands. Only the island outline receives a narrow feather; there is no per-feature blur.
+These anatomical target points are a reference calibration, not yet automatically extracted from mesh geometry. A future calibration pass should locate the anatomical anchors from the native head mesh topology/geometry and replace the remaining hand-authored target coordinates.
 
-## Important limitation
+## Compatibility
 
-This is a reference-image calibration for the Robin Wood layout, not a substitute for reading UV coordinates from an imported head mesh. Imported meshes with a different UV layout must supply a mesh-specific calibration/profile. Do not silently apply these anchors to EvoX or other creator-specific UV layouts.
+This calibration applies to the bundled classic SL system head mesh. EvoX and third-party heads must use their own imported mesh UVs and mesh-specific calibration; they must not silently inherit classic SL UV coordinates.
