@@ -8,7 +8,7 @@ import moderngl
 import numpy as np
 from PIL import Image
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QMouseEvent, QWheelEvent
+from PySide6.QtGui import QColor, QMouseEvent, QPainter, QWheelEvent
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 
 from slskin_core.creator import BrushToolType, SurfacePoint3D
@@ -126,6 +126,7 @@ class Viewport3D(QOpenGLWidget):
         self._selection_mode_3d = False
         self._selected_faces_3d: set[int] = set()
         self.mesh_loaded = False
+        self._gl_error: str | None = None
 
     @property
     def selected_region(self) -> str:
@@ -189,20 +190,45 @@ class Viewport3D(QOpenGLWidget):
         self._tex.build_mipmaps()
 
     def initializeGL(self) -> None:
-        self._ctx = moderngl.create_context()
-        self._prog = self._ctx.program(
-            vertex_shader=_VERTEX_SHADER,
-            fragment_shader=_FRAGMENT_SHADER,
-        )
-        self._upload_mesh_buffers()
-        self._upload_texture(self._pending_image)
-        if self._pending_domain_images:
-            for dom, img in self._pending_domain_images.items():
-                rgba = img.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
-                tex = self._ctx.texture(rgba.size, 4, rgba.tobytes())
-                tex.build_mipmaps()
-                self._domain_textures[dom] = tex
-        self.mesh_loaded = True
+        try:
+            self._ctx = moderngl.create_context()
+            self._prog = self._ctx.program(
+                vertex_shader=_VERTEX_SHADER,
+                fragment_shader=_FRAGMENT_SHADER,
+            )
+            self._upload_mesh_buffers()
+            self._upload_texture(self._pending_image)
+            if self._pending_domain_images:
+                for dom, img in self._pending_domain_images.items():
+                    rgba = img.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+                    tex = self._ctx.texture(rgba.size, 4, rgba.tobytes())
+                    tex.build_mipmaps()
+                    self._domain_textures[dom] = tex
+            self.mesh_loaded = True
+            self._gl_error = None
+        except Exception as exc:
+            # Keep the desktop workspaces usable in remote/headless sessions.
+            # CPU mesh/UV tools and texture editing remain available without GL.
+            self._ctx = None
+            self._prog = None
+            self._vao = None
+            self._gl_error = str(exc)
+            self.mesh_loaded = bool(len(self._mesh_indices))
+            self.update()
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if self._ctx is None and self._gl_error:
+            painter = QPainter(self)
+            painter.fillRect(self.rect(), QColor("#1c2028"))
+            painter.setPen(QColor("#c8cdd5"))
+            painter.drawText(
+                self.rect(),
+                Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+                "3D 预览暂不可用（当前环境没有可用的 OpenGL 上下文）\n"
+                "UV 编辑、照片转换和贴图导出仍可正常使用。",
+            )
+            painter.end()
 
     def _upload_mesh_buffers(self) -> None:
         if self._ctx is None or self._prog is None:
