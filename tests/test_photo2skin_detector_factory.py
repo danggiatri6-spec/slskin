@@ -1,3 +1,4 @@
+import pytest
 from PIL import Image
 
 from slskin_core.photo2skin.detector_factory import (
@@ -40,3 +41,11 @@ def test_fallback_detector_uses_secondary_backend_after_inference_error():
     face = FaceDetectionResult(detected=True, bbox_norm=(0.1, 0.1, 0.9, 0.9))
     result = detector.detect(Image.new("RGB", (64, 64)), face)
     assert result.backend_name == "test-fallback"
+
+
+
+def test_optional_mediapipe_tasks_api_is_available_when_installed():
+    pytest.importorskip("mediapipe")
+    from mediapipe.tasks.python import vision
+
+    assert hasattr(vision, "FaceLandmarker")
