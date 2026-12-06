@@ -23,8 +23,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev,photo_ml]"
       - name: Lint with ruff
-        run: |
-          ruff check --fix src tests
-          git diff -- src/slskin_core/photo2skin/mediapipe_landmark_detector.py tests/test_photo2skin_feature_extraction.py
+        run: ruff check src tests
       - name: Run pytest
         run: pytest -v
