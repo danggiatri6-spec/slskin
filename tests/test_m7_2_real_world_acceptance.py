@@ -268,3 +268,77 @@ def test_m7_2_separate_head_upper_lower_skin_import_and_3d_domains(tmp_path: Pat
     assert tuple(int(c) for c in lower_px) == colors[SkinUVDomain.LOWER_BODY]
     assert set(ws.viewport._domain_face_ranges.keys()) == {"head", "upper_body", "lower_body"}
     win.close()
+
+
+def test_m7_2_photo2skin_preserves_upper_lower_and_aligns_sl_head_uv(tmp_path: Path) -> None:
+    from PIL import ImageDraw
+
+    from slskin_core.assets import SkinUVDomain
+
+    _ = QApplication.instance() or QApplication(sys.argv[:1])
+    win = MainWindow()
+    ws = win.creator_ws
+    p2s = win.photo2skin_ws
+
+    # Import distinct base textures for Head, Upper Body, and Lower Body
+    base_colors = {
+        SkinUVDomain.HEAD: (225, 180, 155, 255),
+        SkinUVDomain.UPPER_BODY: (170, 125, 105, 255),
+        SkinUVDomain.LOWER_BODY: (130, 95, 80, 255),
+    }
+    for dom, rgba in base_colors.items():
+        p = tmp_path / f"base_{dom.value}.png"
+        Image.new("RGBA", (256, 256), rgba).save(p)
+        ws.import_skin_texture(str(p), domain=dom)
+
+    # Construct synthetic front portrait on a dark background with crisp dark eyes & red lips
+    photo = Image.new("RGB", (512, 512), (20, 22, 28))
+    draw = ImageDraw.Draw(photo)
+    # Face oval centered at (256, 256)
+    draw.ellipse((136, 96, 376, 416), fill=(215, 165, 138))
+    # Dark eyebrows & eyes
+    draw.rectangle((176, 184, 226, 196), fill=(38, 26, 22))
+    draw.rectangle((286, 184, 336, 196), fill=(38, 26, 22))
+    draw.ellipse((182, 206, 222, 226), fill=(32, 22, 20))
+    draw.ellipse((290, 206, 330, 226), fill=(32, 22, 20))
+    # Nose bridge shadow
+    draw.rectangle((248, 232, 264, 286), fill=(182, 132, 108))
+    # Red lips
+    draw.ellipse((218, 322, 294, 346), fill=(168, 58, 62))
+
+    photo_path = tmp_path / "portrait_front.png"
+    photo.save(photo_path)
+    p2s.add_photo_file(str(photo_path))
+    p2s._on_prepare_project()
+
+    # Upper & Lower base textures must NOT disappear
+    upper_px = np.array(win.session.get_preview_texture(SkinUVDomain.UPPER_BODY))[64, 64]
+    lower_px = np.array(win.session.get_preview_texture(SkinUVDomain.LOWER_BODY))[64, 64]
+    assert tuple(int(c) for c in upper_px) == base_colors[SkinUVDomain.UPPER_BODY]
+    assert tuple(int(c) for c in lower_px) == base_colors[SkinUVDomain.LOWER_BODY]
+
+    # Head UV layout checks (eyes ~ y=0.222, lips ~ y=0.403, ears/neck y > 0.65)
+    head_arr = np.array(win.session.get_preview_texture(SkinUVDomain.HEAD))
+    h, w, _ = head_arr.shape
+
+    # Ears and non-face corners remain untouched base texture color
+    ear_px = head_arr[int(0.70 * h), int(0.12 * w)]
+    corner_px = head_arr[int(0.94 * h), int(0.50 * w)]
+    assert tuple(int(c) for c in ear_px) == base_colors[SkinUVDomain.HEAD]
+    assert tuple(int(c) for c in corner_px) == base_colors[SkinUVDomain.HEAD]
+
+    # Cheek skin stays bright while eye patch around u=0.364, y=0.222 retains dark contrast
+    cheek_patch = head_arr[int(0.30 * h) : int(0.34 * h), int(0.28 * w) : int(0.34 * w), :3]
+    eye_patch = head_arr[int(0.18 * h) : int(0.26 * h), int(0.32 * w) : int(0.41 * w), :3]
+    assert float(eye_patch.min()) < float(cheek_patch.mean()) - 45.0
+
+    # Lip patch around u=0.50, y=0.403 retains warmer red tint than cheek
+    lip_patch = head_arr[int(0.37 * h) : int(0.44 * h), int(0.44 * w) : int(0.56 * w), :3].astype(
+        np.float32
+    )
+    cheek_f = cheek_patch.astype(np.float32)
+    lip_redness = float((lip_patch[..., 0] - lip_patch[..., 1]).max())
+    cheek_redness = float((cheek_f[..., 0] - cheek_f[..., 1]).mean())
+    assert lip_redness > cheek_redness + 15.0
+
+    win.close()

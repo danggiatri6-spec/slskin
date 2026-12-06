@@ -158,10 +158,12 @@ class Photo2SkinWorkspace(QWidget):
     def _on_prepare_project(self) -> None:
         res = self.res_combo.currentData()
         resolution = res if isinstance(res, TextureResolution) else TextureResolution.RES_1024
-        self._session.create_photo2skin_project(
-            name=f"Photo2Skin ({resolution.value})",
-            resolution=resolution,
-        )
+        res_int = int(resolution.value)
+        if not self._session.photo_inputs or self._session.paint_engine.width != res_int:
+            self._session.create_photo2skin_project(
+                name=f"Photo2Skin ({resolution.value})",
+                resolution=resolution,
+            )
         if self._session.photo_inputs:
             mesh = self._session.active_mesh
             seams = UVIslandDetector.detect_seams(mesh.positions, mesh.uvs, mesh.faces)
@@ -171,18 +173,25 @@ class Photo2SkinWorkspace(QWidget):
             result = self._session.photo2skin_pipeline.run(
                 self._session.photo_inputs,
                 base_img,
-                target_size=int(resolution.value),
+                target_size=res_int,
                 seams=seams,
             )
             self._session.last_photo2skin_result = result
-            layer = self._session.texture_doc.add_paint_layer(
-                "Photo2Skin Result", uv_domain=target_domain
+            doc = self._session.texture_doc
+            existing = next(
+                (
+                    lyr
+                    for lyr in doc.paint_layers
+                    if lyr.name == "Photo2Skin Result" and lyr.uv_domain == target_domain
+                ),
+                None,
             )
+            layer = existing or doc.add_paint_layer("Photo2Skin Result", uv_domain=target_domain)
             self._session.paint_engine.set_layer_buffer(
                 layer.layer_id, np.array(result.texture_rgba, dtype=np.uint8)
             )
             self.status_box.append(
-                f"[完成] 覆盖率={result.quality.coverage_ratio:.2%}, "
+                f"[完成] 域={target_domain.value}, 覆盖率={result.quality.coverage_ratio:.2%}, "
                 f"平均亮度={result.quality.mean_luminance}, 接缝={len(seams)}"
             )
         else:

@@ -69,17 +69,22 @@ def match_lab_skin_tone(
     if not np.any(active):
         return source_rgba.convert("RGBA")
 
+    # Exclude darkest 25% (pupils, lashes, brows) from skin-tone reference, then shift median
+    # instead of scaling std so dark facial features retain their natural crisp contrast.
+    active_l = src_lab[..., 0][active]
+    l_thresh = float(np.percentile(active_l, 25))
+    skin_core = active & (src_lab[..., 0] >= l_thresh)
+    if not np.any(skin_core):
+        skin_core = active
+
     out_lab = src_lab.copy()
     for ch in range(3):
-        s_mean, s_std = (
-            float(np.mean(src_lab[..., ch][active])),
-            max(float(np.std(src_lab[..., ch][active])), 1e-3),
-        )
-        t_mean, t_std = (
-            float(np.mean(tgt_lab[..., ch][active])),
-            max(float(np.std(tgt_lab[..., ch][active])), 1e-3),
-        )
-        out_lab[..., ch] = (src_lab[..., ch] - s_mean) * (t_std / s_std) + t_mean
+        s_med = float(np.median(src_lab[..., ch][skin_core]))
+        t_med = float(np.median(tgt_lab[..., ch][active]))
+        out_lab[..., ch] = src_lab[..., ch] + (t_med - s_med)
+    out_lab[..., 0] = np.clip(out_lab[..., 0], 0.0, 100.0)
+    out_lab[..., 1] = np.clip(out_lab[..., 1], -128.0, 127.0)
+    out_lab[..., 2] = np.clip(out_lab[..., 2], -128.0, 127.0)
 
     matched_rgb = lab_to_rgb(out_lab)
     out = src_arr.copy()

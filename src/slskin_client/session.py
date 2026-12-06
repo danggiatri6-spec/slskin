@@ -146,7 +146,18 @@ class ProjectSession:
         self.history = HistoryDAG(state)
         res = int(resolution.value)
         self.paint_engine = PaintEngine(width=res, height=res)
-        self._rebuild_base_textures(res)
+        if not self._base_textures:
+            self._rebuild_base_textures(res)
+        else:
+            for dom in (SkinUVDomain.HEAD, SkinUVDomain.UPPER_BODY, SkinUVDomain.LOWER_BODY):
+                if dom in self._base_textures:
+                    img = self._base_textures[dom]
+                    if img.size != (res, res):
+                        self._base_textures[dom] = img.resize(
+                            (res, res), Image.Resampling.BILINEAR
+                        )
+                else:
+                    self._base_textures[dom] = generate_test_uv_texture(dom, size=res)
         self.active_paint_layer_id = (
             self.texture_doc.paint_layers[0].layer_id if self.texture_doc.paint_layers else None
         )

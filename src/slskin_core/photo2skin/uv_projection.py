@@ -34,5 +34,10 @@ def project_photo_to_uv(
     else:
         angle_weight = np.ones_like(u_grid)
 
-    conf = np.clip(warped_mask * angle_weight, 0.0, 1.0).astype(np.float32)
+    # Guard against projecting onto SL Head ears/neck/inner-mouth islands (y_img > 0.53)
+    y_grid = np.linspace(0.0, 1.0, target_size, dtype=np.float32)[:, None]
+    d2 = ((u_grid - 0.50) / 0.33) ** 2 + ((y_grid - 0.29) / 0.23) ** 2
+    sl_face_guard = np.clip(1.0 - np.maximum(0.0, d2 - 0.65) / 0.45, 0.0, 1.0)
+
+    conf = np.clip(warped_mask * angle_weight * sl_face_guard, 0.0, 1.0).astype(np.float32)
     return warped_img, conf

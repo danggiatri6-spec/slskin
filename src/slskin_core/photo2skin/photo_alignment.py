@@ -54,17 +54,21 @@ def warp_photo_to_uv_landmarks(
                 [landmarks.left_eye[0] * pw, landmarks.left_eye[1] * ph],
                 [landmarks.right_eye[0] * pw, landmarks.right_eye[1] * ph],
                 [landmarks.nose_tip[0] * pw, landmarks.nose_tip[1] * ph],
+                [landmarks.mouth_left[0] * pw, landmarks.mouth_left[1] * ph],
+                [landmarks.mouth_right[0] * pw, landmarks.mouth_right[1] * ph],
                 [landmarks.chin[0] * pw, landmarks.chin[1] * ph],
             ],
             dtype=np.float64,
         )
-        # Canonical SL Head UV landmark anchors (v bottom-up -> top-down y = 1 - v)
+        # Exact native Second Life avatar_head.llm UV landmark anchors (top-down y_img = 1 - v)
         dst_pts = np.array(
             [
-                [0.36 * target_size, 0.41 * target_size],
-                [0.64 * target_size, 0.41 * target_size],
-                [0.50 * target_size, 0.54 * target_size],
-                [0.50 * target_size, 0.78 * target_size],
+                [0.364 * target_size, 0.222 * target_size],
+                [0.636 * target_size, 0.222 * target_size],
+                [0.500 * target_size, 0.320 * target_size],
+                [0.425 * target_size, 0.403 * target_size],
+                [0.575 * target_size, 0.403 * target_size],
+                [0.500 * target_size, 0.491 * target_size],
             ],
             dtype=np.float64,
         )
