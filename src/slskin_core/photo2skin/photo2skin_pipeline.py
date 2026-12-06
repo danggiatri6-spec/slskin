@@ -20,7 +20,12 @@ from slskin_core.photo2skin.photo2skin_quality import (
     Photo2SkinQualityReport,
     evaluate_photo2skin_quality,
 )
-from slskin_core.photo2skin.photo_alignment import AlignmentPointPair
+from slskin_core.photo2skin.photo_alignment import (
+    AlignmentPointPair,
+    MeshUVCalibrationProfile,
+    build_mesh_alignment_pairs,
+    mesh_uv_fingerprint,
+)
 from slskin_core.photo2skin.photo_parser import PhotoInput
 from slskin_core.photo2skin.seam_repair import repair_uv_seams
 from slskin_core.photo2skin.skin_segmentation import segment_skin_region
@@ -45,10 +50,18 @@ class Photo2SkinPipeline:
         face_detector: FaceDetector | None = None,
         landmark_detector: LandmarkDetector | None = None,
         head_mesh: object | None = None,
+        mesh_calibration: MeshUVCalibrationProfile | None = None,
     ) -> None:
         self.face_detector = face_detector or HeuristicFaceDetector()
         self.landmark_detector = landmark_detector or HeuristicLandmarkDetector()
         self.head_mesh = head_mesh
+        self.mesh_calibration = mesh_calibration
+        if head_mesh is not None and mesh_calibration is not None:
+            actual_fingerprint = mesh_uv_fingerprint(head_mesh)
+            if mesh_calibration.mesh_fingerprint != actual_fingerprint:
+                raise ValueError(
+                    "Mesh UV calibration profile does not match the supplied head mesh."
+                )
 
     def run(
         self,
@@ -61,10 +74,10 @@ class Photo2SkinPipeline:
         seams: list[UVSeam] | None = None,
         protection_mask: np.ndarray | None = None,
     ) -> Photo2SkinResult:
-        if self.head_mesh is not None and not custom_pairs:
+        if self.head_mesh is not None and not custom_pairs and self.mesh_calibration is None:
             raise ValueError(
-                "A custom head mesh requires mesh-specific photo-to-UV landmark pairs; "
-                "classic SL/Robin Wood anchors are not applied automatically."
+                "A custom head mesh requires a matching mesh calibration profile or "
+                "explicit mesh-specific photo-to-UV landmark pairs."
             )
 
         views: list[tuple[Image.Image, np.ndarray]] = []
@@ -101,13 +114,28 @@ class Photo2SkinPipeline:
             rect_img, rect_face, rect_lm, _ = correct_face_photo_distortion(img, face, lm)
             detected_landmarks.append(rect_lm)
             skin_mask = segment_skin_region(rect_img, rect_face, rect_lm)
+            per_photo_pairs = custom_pairs
+            if self.head_mesh is not None and self.mesh_calibration is not None:
+                per_photo_pairs = build_mesh_alignment_pairs(
+                    self.head_mesh,
+                    {
+                        "left_eye": rect_lm.left_eye,
+                        "right_eye": rect_lm.right_eye,
+                        "nose_tip": rect_lm.nose_tip,
+                        "mouth_left": rect_lm.mouth_left,
+                        "mouth_right": rect_lm.mouth_right,
+                        "chin": rect_lm.chin,
+                    },
+                    self.mesh_calibration.anchor_faces,
+                )
+
             warped_img, conf = project_photo_to_uv(
                 rect_img,
                 skin_mask,
                 rect_lm,
                 view_angle=meta.view_angle,
                 target_size=target_size,
-                custom_pairs=custom_pairs,
+                custom_pairs=per_photo_pairs,
                 mesh_data=self.head_mesh,
             )
             views.append((warped_img, conf))
@@ -140,7 +168,11 @@ class Photo2SkinPipeline:
             multi_view_conflict_delta=conflict_delta,
             seam_before_after_diff=seam_diff,
             distortion_corrected=True,
-            warp_mode="tps_nonlinear" if (not custom_pairs or len(custom_pairs) >= 6) else "affine",
+            warp_mode=(
+                "tps_nonlinear"
+                if (self.mesh_calibration is not None or not custom_pairs or len(custom_pairs) >= 6)
+                else "affine"
+            ),
         )
         return Photo2SkinResult(
             texture_rgba=repaired,
