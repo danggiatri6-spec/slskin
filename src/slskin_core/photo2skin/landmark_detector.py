@@ -22,6 +22,7 @@ class FacialLandmarks(BaseModel):
     mouth_right: tuple[float, float]
     chin: tuple[float, float]
     backend_name: str = "heuristic"
+    feature_contours: dict[str, list[tuple[float, float]]] = {}
 
 
 class LandmarkDetector(ABC):
