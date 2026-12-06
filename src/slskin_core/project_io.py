@@ -126,11 +126,11 @@ def load_project(project_dir: str | Path) -> tuple[AppearanceState, PaintEngine]
                 raise ProjectRecoveryError(
                     f"项目图层资源损坏：{layer.raster_ref}: {exc}"
                 ) from exc
-            if rgba.shape != (engine.height, engine.width, 4):
-                raise ProjectRecoveryError(
-                    f"项目图层尺寸不匹配：{layer.raster_ref}，"
-                    f"期望 {engine.width}x{engine.height}，实际 {rgba.shape[1]}x{rgba.shape[0]}"
-                )
+            # Paint layers may legitimately be stored at a lower resolution than
+            # the document (for example, a 512px working layer in a 1024px
+            # document). PaintEngine.set_layer_buffer performs the established
+            # bilinear up/down-sampling. Image.open + convert above still
+            # validates that the resource is a readable image.
             engine.set_layer_buffer(layer.layer_id, rgba)
         else:
             engine.ensure_layer_buffer(layer.layer_id)
