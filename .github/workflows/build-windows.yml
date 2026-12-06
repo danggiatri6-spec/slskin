@@ -1,0 +1,57 @@
+name: SLSkin Windows Standalone Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/photo2skin-ml-integration]
+
+concurrency:
+  group: slskin-windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install standalone build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[packaging]"
+      - name: Download official FaceLandmarker model
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force packaging/assets | Out-Null
+          Invoke-WebRequest -Uri "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task" -OutFile packaging/assets/face_landmarker.task
+          $modelSize = (Get-Item packaging/assets/face_landmarker.task).Length
+          if ($modelSize -lt 100000 -or $modelSize -gt 40MB) { throw "Invalid FaceLandmarker model size: $modelSize" }
+          Get-FileHash packaging/assets/face_landmarker.task -Algorithm SHA256
+      - name: Build standalone application
+        working-directory: packaging
+        run: pyinstaller --noconfirm --clean slskin_client.spec
+      - name: Smoke-test frozen executable
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path packaging/dist/slskin-studio/slskin-studio.exe
+          & $exe --smoke-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Smoke-test bundled MediaPipe model
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path packaging/dist/slskin-studio/slskin-studio.exe
+          & $exe --photo-ml-smoke-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Archive standalone application
+        shell: pwsh
+        run: |
+          Compress-Archive -Path packaging/dist/slskin-studio -DestinationPath packaging/dist/slskin-studio-windows.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slskin-studio-windows
+          path: packaging/dist/slskin-studio-windows.zip
+          if-no-files-found: error
+          retention-days: 14

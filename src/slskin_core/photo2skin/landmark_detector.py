@@ -7,7 +7,7 @@ from abc import ABC, abstractmethod
 
 import numpy as np
 from PIL import Image
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from slskin_core.photo2skin.face_detector import FaceDetectionResult
 
@@ -22,6 +22,7 @@ class FacialLandmarks(BaseModel):
     mouth_right: tuple[float, float]
     chin: tuple[float, float]
     backend_name: str = "heuristic"
+    feature_contours: dict[str, list[tuple[float, float]]] = Field(default_factory=dict)
 
 
 class LandmarkDetector(ABC):

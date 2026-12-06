@@ -173,6 +173,10 @@ def correct_face_photo_distortion(
         mouth_right=_fwd(landmarks.mouth_right),
         chin=_fwd(landmarks.chin),
         backend_name=f"{landmarks.backend_name}+rectified",
+        feature_contours={
+            name: [_fwd(point) for point in contour]
+            for name, contour in landmarks.feature_contours.items()
+        },
     )
 
     corners = [_fwd((bx0, by0)), _fwd((bx1, by0)), _fwd((bx0, by1)), _fwd((bx1, by1))]

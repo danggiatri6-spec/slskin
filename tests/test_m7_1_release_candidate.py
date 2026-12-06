@@ -130,3 +130,22 @@ def test_m7_1_security_no_env_or_live_keys_in_packaging_and_src() -> None:
     spec_text = (root / "packaging" / "slskin_client.spec").read_text(encoding="utf-8")
     assert ".env" not in spec_text or "excludes" in spec_text
     assert os.environ.get("SLSKIN_OPENAI_API_KEY", "") == ""
+
+
+
+def test_photo2skin_ml_model_is_included_in_standalone_build() -> None:
+    root = Path(__file__).resolve().parents[1]
+    pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
+    spec = (root / "packaging" / "slskin_client.spec").read_text(encoding="utf-8")
+    workflow = (root / ".github" / "workflows" / "build-windows.yml").read_text(
+        encoding="utf-8"
+    )
+    detector = (
+        root / "src" / "slskin_core" / "photo2skin" / "mediapipe_landmark_detector.py"
+    ).read_text(encoding="utf-8")
+
+    assert '"mediapipe==1.2.3"' in pyproject
+    assert 'collect_all("mediapipe")' in spec
+    assert '("assets/face_landmarker.task", "models")' in spec
+    assert "face_landmarker.task" in workflow
+    assert 'get_resource_root() / "models" / "face_landmarker.task"' in detector

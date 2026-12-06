@@ -181,8 +181,17 @@ class Photo2SkinWorkspace(QWidget):
             dom_str = str(self.domain_combo.currentData() or "head")
             target_domain = SkinUVDomain(dom_str)
             base_img = self._session.get_base_texture(target_domain)
+            domain_photos = [
+                item for item in self._session.photo_inputs
+                if item[0].target_domain == target_domain.value
+            ]
+            if not domain_photos:
+                self.status_box.append(
+                    f"[提示] 当前没有导入 {target_domain.value} 域照片，请先选择对应目标域再导入。"
+                )
+                return
             result = self._session.photo2skin_pipeline.run(
-                self._session.photo_inputs,
+                domain_photos,
                 base_img,
                 target_size=res_int,
                 seams=seams,
@@ -198,9 +207,39 @@ class Photo2SkinWorkspace(QWidget):
                 None,
             )
             layer = existing or doc.add_paint_layer("Photo2Skin Result", uv_domain=target_domain)
-            self._session.paint_engine.set_layer_buffer(
-                layer.layer_id, np.array(result.texture_rgba, dtype=np.uint8)
-            )
+            result_pixels = np.array(result.texture_rgba.convert("RGBA"), dtype=np.uint8)
+            feature_union = np.zeros(result_pixels.shape[:2], dtype=np.float32)
+            for feature_mask in result.feature_masks_uv.values():
+                feature_union = np.maximum(feature_union, np.clip(feature_mask, 0.0, 1.0))
+
+            # Remove feature pixels from the skin base so each facial feature can
+            # genuinely be hidden, recolored, or painted independently.
+            base_pixels = result_pixels.copy()
+            base_pixels[..., 3] = (
+                base_pixels[..., 3].astype(np.float32) * (1.0 - feature_union)
+            ).astype(np.uint8)
+            self._session.paint_engine.set_layer_buffer(layer.layer_id, base_pixels)
+
+            # Each semantic feature is a separate RGBA layer with its own alpha.
+            for feature_name, feature_mask in result.feature_masks_uv.items():
+                feature_layer_name = f"Photo2Skin {feature_name.replace('_', ' ').title()}"
+                feature_layer = next(
+                    (
+                        item for item in doc.paint_layers
+                        if item.name == feature_layer_name and item.uv_domain == target_domain
+                    ),
+                    None,
+                )
+                feature_layer = feature_layer or doc.add_paint_layer(
+                    feature_layer_name, uv_domain=target_domain
+                )
+                feature_pixels = result_pixels.copy()
+                feature_alpha = np.clip(feature_mask, 0.0, 1.0)
+                feature_pixels[..., 3] = (
+                    feature_alpha * result_pixels[..., 3].astype(np.float32)
+                ).astype(np.uint8)
+                self._session.paint_engine.set_layer_buffer(feature_layer.layer_id, feature_pixels)
+
             self.status_box.append(
                 f"[完成] 域={target_domain.value}, 畸变矫正={result.quality.distortion_corrected}, "
                 f"对齐={result.quality.warp_mode}, 覆盖率={result.quality.coverage_ratio:.2%}, "
