@@ -18,7 +18,7 @@ def test_sparse_llm_morph_expands_and_converts_displacements() -> None:
         normals_delta=np.zeros((2, 3), dtype=np.float32),
     )
     target = build_llm_morph_target(
-        morph, vertex_count=5, mesh_profile_id="native-head-hash"
+        morph, vertex_count=5, mesh_profile_id="native-head-hash", min_weight=-2.0, max_weight=2.0
     )
     assert target.metadata.is_official_sl_morph is True
     assert target.metadata.morph_id == "sl_llm:Eye_Spread"
@@ -46,4 +46,4 @@ def test_sparse_llm_morph_rejects_invalid_records(
 ) -> None:
     morph = LLMMorphData("BadMorph", indices, deltas, np.zeros_like(deltas))
     with pytest.raises(ValueError):
-        build_llm_morph_target(morph, vertex_count=4, mesh_profile_id="mesh")
+        build_llm_morph_target(morph, vertex_count=4, mesh_profile_id="mesh", min_weight=-1.0, max_weight=1.0)
