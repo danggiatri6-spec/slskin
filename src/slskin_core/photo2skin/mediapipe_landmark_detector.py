@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from slskin_core.photo2skin.face_detector import FaceDetectionResult
+from slskin_core.photo2skin.face_detector import FaceDetectionResult, FaceDetector
 from slskin_core.photo2skin.landmark_detector import FacialLandmarks, LandmarkDetector
 
 
@@ -61,6 +61,9 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
     def __init__(self, *, min_detection_confidence: float = 0.5) -> None:
         self.min_detection_confidence = min_detection_confidence
         self._landmarker = None
+        self._cached_image_id: int | None = None
+        self._cached_landmarks: FacialLandmarks | None = None
+        self._cached_face: FaceDetectionResult | None = None
 
     @staticmethod
     def _model_path() -> Path:
@@ -117,20 +120,18 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
         )
         self._landmarker = vision.FaceLandmarker.create_from_options(options)
 
-    def detect(self, image: Image.Image, face: FaceDetectionResult) -> FacialLandmarks:
+    def _run_inference(self, image: Image.Image):
         import mediapipe as mp
 
         self._ensure_landmarker()
         rgb = np.asarray(image.convert("RGB"))
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-        result = self._landmarker.detect(mp_image)
-        if not result.face_landmarks:
-            raise ValueError("MediaPipe could not detect a face in the supplied image.")
+        return self._landmarker.detect(mp_image)
 
-        points = result.face_landmarks[0]
-
+    @classmethod
+    def _to_landmarks(cls, points) -> FacialLandmarks:
         def xy(name: str) -> tuple[float, float]:
-            indices = self._INDICES[name]
+            indices = cls._INDICES[name]
             if isinstance(indices, tuple):
                 x = sum(points[index].x for index in indices) / len(indices)
                 y = sum(points[index].y for index in indices) / len(indices)
@@ -145,7 +146,7 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
                  float(np.clip(points[index].y, 0.0, 1.0)))
                 for index in indices
             ]
-            for name, indices in self._CONTOURS.items()
+            for name, indices in cls._CONTOURS.items()
         }
         return FacialLandmarks(
             left_eye=xy("left_eye"),
@@ -157,6 +158,70 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
             backend_name="mediapipe-tasks-face-landmarker",
             feature_contours=contours,
         )
+
+    def detect_face(self, image: Image.Image) -> FaceDetectionResult:
+        """Run ML face detection and cache landmarks for the following pipeline stage."""
+        result = self._run_inference(image)
+        if not result.face_landmarks:
+            self._cached_image_id = id(image)
+            self._cached_landmarks = None
+            face = FaceDetectionResult(
+                detected=False,
+                bbox_norm=(0.0, 0.0, 0.0, 0.0),
+                backend_type="MEDIAPIPE_TASKS",
+                backend_name="mediapipe-tasks-face-landmarker",
+            )
+            self._cached_face = face
+            return face
+
+        points = result.face_landmarks[0]
+        landmarks = self._to_landmarks(points)
+        xs = [float(point.x) for point in points]
+        ys = [float(point.y) for point in points]
+        pad_x = max((max(xs) - min(xs)) * 0.04, 0.01)
+        pad_y = max((max(ys) - min(ys)) * 0.04, 0.01)
+        bbox = (
+            float(np.clip(min(xs) - pad_x, 0.0, 1.0)),
+            float(np.clip(min(ys) - pad_y, 0.0, 1.0)),
+            float(np.clip(max(xs) + pad_x, 0.0, 1.0)),
+            float(np.clip(max(ys) + pad_y, 0.0, 1.0)),
+        )
+        face = FaceDetectionResult(
+            detected=True,
+            bbox_norm=bbox,
+            face_count=len(result.face_landmarks),
+            quality_score=0.95,
+            backend_type="MEDIAPIPE_TASKS",
+            backend_name="mediapipe-tasks-face-landmarker",
+            capability_notice="Face box and landmarks detected by MediaPipe Tasks.",
+        )
+        self._cached_image_id = id(image)
+        self._cached_landmarks = landmarks
+        self._cached_face = face
+        return face
+
+    def detect(self, image: Image.Image, face: FaceDetectionResult) -> FacialLandmarks:
+        """Return cached ML landmarks from face detection or run inference if needed."""
+        if self._cached_image_id == id(image) and self._cached_landmarks is not None:
+            return self._cached_landmarks
+        result = self._run_inference(image)
+        if not result.face_landmarks:
+            raise ValueError("MediaPipe could not detect a face in the supplied image.")
+        landmarks = self._to_landmarks(result.face_landmarks[0])
+        self._cached_image_id = id(image)
+        self._cached_landmarks = landmarks
+        self._cached_face = face
+        return landmarks
+
+
+class MediaPipeFaceDetector(FaceDetector):
+    """FaceDetector adapter sharing inference and landmarks with MediaPipeLandmarkDetector."""
+
+    def __init__(self, landmark_detector: MediaPipeLandmarkDetector) -> None:
+        self.landmark_detector = landmark_detector
+
+    def detect(self, image: Image.Image) -> FaceDetectionResult:
+        return self.landmark_detector.detect_face(image)
 
     def close(self) -> None:
         if self._landmarker is not None:
