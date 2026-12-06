@@ -25,6 +25,7 @@ from slskin_client.api_client import CloudAPIClient
 from slskin_client.session import ProjectSession
 from slskin_client.ui.ai_panel import AIEditPanel
 from slskin_client.ui.layer_panel import LayerPanel
+from slskin_client.ui.head_mesh_calibration import HeadMeshCalibrationWidget
 from slskin_client.ui.sl_export_panel import SLExportPanel
 from slskin_client.ui.texture_editor import TextureEditorView
 from slskin_client.ui.uv_calibration_panel import UVCalibrationWidget
@@ -212,7 +213,11 @@ class CreatorWorkspace(QWidget):
 
         self.uv_cal_panel = UVCalibrationWidget(self)
         self.uv_cal_panel.mesh_imported.connect(self._on_sl_mesh_imported)
-        inspector.addTab(self.uv_cal_panel, "UV 校准")
+        inspector.addTab(self.uv_cal_panel, "UV 区域")
+
+        self.head_mesh_calibration = HeadMeshCalibrationWidget(self)
+        self.head_mesh_calibration.bind_mesh(self._session.active_mesh)
+        inspector.addTab(self.head_mesh_calibration, "头部锚点校准")
 
         self.sl_export_panel = SLExportPanel(self)
         self.sl_export_panel.export_texture_requested.connect(self._on_export_sl_texture)
@@ -530,6 +535,7 @@ class CreatorWorkspace(QWidget):
         mesh = self._session.set_builtin_avatar(gender)
         self.sl_export_panel.inspect_mesh(mesh)
         self.uv_cal_panel.bind_mesh(mesh, self._session.texture_doc.active_domain.value)
+        self.head_mesh_calibration.bind_mesh(mesh)
         self._sync_3d_morphs()
 
     def _on_3d_region_changed(self) -> None:
@@ -590,6 +596,7 @@ class CreatorWorkspace(QWidget):
     def _on_sl_mesh_imported(self, imported_mesh) -> None:
         self._session.set_active_mesh(imported_mesh)
         self.sl_export_panel.inspect_mesh(imported_mesh)
+        self.head_mesh_calibration.bind_mesh(imported_mesh)
         self.viewport.set_mesh_geometry(
             imported_mesh.positions,
             imported_mesh.normals,
