@@ -208,10 +208,19 @@ class Photo2SkinWorkspace(QWidget):
             )
             layer = existing or doc.add_paint_layer("Photo2Skin Result", uv_domain=target_domain)
             result_pixels = np.array(result.texture_rgba.convert("RGBA"), dtype=np.uint8)
-            self._session.paint_engine.set_layer_buffer(layer.layer_id, result_pixels)
+            feature_union = np.zeros(result_pixels.shape[:2], dtype=np.float32)
+            for feature_mask in result.feature_masks_uv.values():
+                feature_union = np.maximum(feature_union, np.clip(feature_mask, 0.0, 1.0))
 
-            # Keep the complete Photo2Skin result as the base overlay, then expose
-            # facial features as separate editable alpha layers above it.
+            # Remove feature pixels from the skin base so each facial feature can
+            # genuinely be hidden, recolored, or painted independently.
+            base_pixels = result_pixels.copy()
+            base_pixels[..., 3] = (
+                base_pixels[..., 3].astype(np.float32) * (1.0 - feature_union)
+            ).astype(np.uint8)
+            self._session.paint_engine.set_layer_buffer(layer.layer_id, base_pixels)
+
+            # Each semantic feature is a separate RGBA layer with its own alpha.
             for feature_name, feature_mask in result.feature_masks_uv.items():
                 feature_layer_name = f"Photo2Skin {feature_name.replace('_', ' ').title()}"
                 feature_layer = next(
@@ -225,7 +234,10 @@ class Photo2SkinWorkspace(QWidget):
                     feature_layer_name, uv_domain=target_domain
                 )
                 feature_pixels = result_pixels.copy()
-                feature_pixels[..., 3] = np.clip(feature_mask * 255.0, 0, 255).astype(np.uint8)
+                feature_alpha = np.clip(feature_mask, 0.0, 1.0)
+                feature_pixels[..., 3] = (
+                    feature_alpha * result_pixels[..., 3].astype(np.float32)
+                ).astype(np.uint8)
                 self._session.paint_engine.set_layer_buffer(feature_layer.layer_id, feature_pixels)
 
             self.status_box.append(
