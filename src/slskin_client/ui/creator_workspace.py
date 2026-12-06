@@ -647,6 +647,11 @@ class CreatorWorkspace(QWidget):
         """Import an external skin texture PNG/TGA into the target UV domain base."""
         target_domain = domain or self._session.texture_doc.active_domain
         self._session.texture_doc.active_domain = target_domain
+        idx = self.texture_editor.domain_combo.findData(target_domain)
+        if idx >= 0:
+            self.texture_editor.domain_combo.blockSignals(True)
+            self.texture_editor.domain_combo.setCurrentIndex(idx)
+            self.texture_editor.domain_combo.blockSignals(False)
         res = self._session.paint_engine.width
         img = Image.open(path).convert("RGBA").resize((res, res), Image.Resampling.BILINEAR)
         self._session.set_base_texture(target_domain, img)

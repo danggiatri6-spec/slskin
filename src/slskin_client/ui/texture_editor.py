@@ -311,11 +311,22 @@ class TextureEditorView(QWidget):
         self.domain_combo.currentIndexChanged.connect(self._on_domain_changed)
         bar.addWidget(self.domain_combo)
 
-        self.import_domain_skin_btn = QPushButton("导入当前域皮肤")
-        self.import_domain_skin_btn.clicked.connect(
-            lambda: self.import_skin_requested.emit(self.domain_combo.currentData())
+        self.import_head_btn = QPushButton("导入 Head")
+        self.import_upper_btn = QPushButton("导入 Upper")
+        self.import_lower_btn = QPushButton("导入 Lower")
+        self.import_domain_skin_btn = self.import_head_btn
+        self.import_head_btn.clicked.connect(
+            lambda: self.import_skin_requested.emit(SkinUVDomain.HEAD)
         )
-        bar.addWidget(self.import_domain_skin_btn)
+        self.import_upper_btn.clicked.connect(
+            lambda: self.import_skin_requested.emit(SkinUVDomain.UPPER_BODY)
+        )
+        self.import_lower_btn.clicked.connect(
+            lambda: self.import_skin_requested.emit(SkinUVDomain.LOWER_BODY)
+        )
+        bar.addWidget(self.import_head_btn)
+        bar.addWidget(self.import_upper_btn)
+        bar.addWidget(self.import_lower_btn)
 
         self.canvas = _TextureCanvas(self)
 
