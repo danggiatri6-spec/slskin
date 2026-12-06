@@ -379,3 +379,49 @@ def warp_photo_to_uv_landmarks(
 
     src_norm, dst_norm = _build_sl_head_tps_correspondences(landmarks)
     return _warp_tps_rgba_and_mask(photo_rgba, skin_mask, src_norm, dst_norm, target_size)
+
+def locate_uv_triangle_barycentric(
+    mesh_data: object,
+    uv_point: tuple[float, float],
+    *,
+    tolerance: float = 1e-5,
+) -> tuple[int, tuple[float, float, float]]:
+    """Locate a UV point on the mesh and return its face index and barycentric weights.
+
+    If multiple triangles contain a point on a shared edge, choose the triangle
+    where the point is most interior. This makes interactive calibration stable
+    when a user clicks directly on a UV seam.
+    """
+    point = np.asarray(uv_point, dtype=np.float64)
+    if point.shape != (2,) or not np.isfinite(point).all():
+        raise ValueError("UV point must contain two finite coordinates")
+    if np.any(point < 0.0) or np.any(point > 1.0):
+        raise ValueError("UV point must lie inside the 0..1 tile")
+
+    faces = np.asarray(getattr(mesh_data, "faces"), dtype=np.int64)
+    uvs = np.asarray(getattr(mesh_data, "uvs"), dtype=np.float64)
+    if faces.ndim != 2 or faces.shape[1] != 3 or uvs.ndim != 2 or uvs.shape[1] != 2:
+        raise ValueError("Mesh must provide triangular faces and Nx2 UV coordinates")
+
+    matches: list[tuple[float, int, tuple[float, float, float]]] = []
+    for face_index, face in enumerate(faces):
+        tri = uvs[face]
+        edge_a = tri[1] - tri[0]
+        edge_b = tri[2] - tri[0]
+        matrix = np.column_stack((edge_a, edge_b))
+        try:
+            local = np.linalg.solve(matrix, point - tri[0])
+        except np.linalg.LinAlgError:
+            continue
+        w1, w2 = float(local[0]), float(local[1])
+        weights = (1.0 - w1 - w2, w1, w2)
+        if min(weights) >= -tolerance and max(weights) <= 1.0 + tolerance:
+            normalized = np.clip(np.asarray(weights, dtype=np.float64), 0.0, 1.0)
+            normalized /= float(np.sum(normalized))
+            bary = tuple(float(value) for value in normalized)
+            matches.append((min(bary), face_index, bary))
+
+    if not matches:
+        raise ValueError(f"No mesh UV triangle contains point ({point[0]:.6f}, {point[1]:.6f})")
+    _, face_index, barycentric = max(matches, key=lambda item: (item[0], -item[1]))
+    return face_index, barycentric
