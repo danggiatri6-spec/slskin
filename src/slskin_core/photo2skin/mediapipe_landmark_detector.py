@@ -24,6 +24,13 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
         "mouth_right": 291,
         "chin": 152,
     }
+    _CONTOURS = {
+        "left_eye": (33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246),
+        "right_eye": (362, 398, 384, 385, 386, 387, 388, 466, 263, 249, 390, 373, 374, 380, 381, 382),
+        "eyebrows": (70, 63, 105, 66, 107, 55, 65, 52, 53, 46, 300, 293, 334, 296, 336, 285, 295, 282, 283, 276),
+        "nose": (168, 6, 197, 195, 5, 4, 1, 19, 94, 2, 98, 97, 326, 327, 294, 278, 344, 440, 275, 45, 220, 115),
+        "lips": (61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146),
+    }
 
     def __init__(self, *, min_detection_confidence: float = 0.5) -> None:
         try:
@@ -65,6 +72,14 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
                 x, y = point.x, point.y
             return (float(min(1.0, max(0.0, x))), float(min(1.0, max(0.0, y))))
 
+        contours = {
+            name: [
+                (float(min(1.0, max(0.0, points[index].x))),
+                 float(min(1.0, max(0.0, points[index].y))))
+                for index in indices
+            ]
+            for name, indices in self._CONTOURS.items()
+        }
         return FacialLandmarks(
             left_eye=xy("left_eye"),
             right_eye=xy("right_eye"),
@@ -73,6 +88,7 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
             mouth_right=xy("mouth_right"),
             chin=xy("chin"),
             backend_name="mediapipe-facemesh-468",
+            feature_contours=contours,
         )
 
     def close(self) -> None:
