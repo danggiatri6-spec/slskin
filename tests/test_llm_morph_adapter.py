@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from slskin_core.mesh.llm_importer import LLMMorphData
+from slskin_core.mesh.llm_importer import LLMMorphData, parse_llm_file
 from slskin_core.morph.llm_morph_adapter import (
     build_llm_morph_target,
     sl_zup_deltas_to_viewer_yup,
@@ -18,7 +18,11 @@ def test_sparse_llm_morph_expands_and_converts_displacements() -> None:
         normals_delta=np.zeros((2, 3), dtype=np.float32),
     )
     target = build_llm_morph_target(
-        morph, vertex_count=5, mesh_profile_id="native-head-hash", min_weight=-2.0, max_weight=2.0
+        morph,
+        vertex_count=5,
+        mesh_profile_id="native-head-hash",
+        min_weight=-2.0,
+        max_weight=2.0,
     )
     assert target.metadata.is_official_sl_morph is True
     assert target.metadata.morph_id == "sl_llm:Eye_Spread"
@@ -46,14 +50,17 @@ def test_sparse_llm_morph_rejects_invalid_records(
 ) -> None:
     morph = LLMMorphData("BadMorph", indices, deltas, np.zeros_like(deltas))
     with pytest.raises(ValueError):
-        build_llm_morph_target(morph, vertex_count=4, mesh_profile_id="mesh", min_weight=-1.0, max_weight=1.0)
-
+        build_llm_morph_target(
+            morph,
+            vertex_count=4,
+            mesh_profile_id="mesh",
+            min_weight=-1.0,
+            max_weight=1.0,
+        )
 
 
 def test_bundled_head_llm_morph_records_are_convertible() -> None:
     from pathlib import Path
-
-    from slskin_core.mesh.llm_importer import parse_llm_file
 
     asset = (
         Path(__file__).parents[1]
