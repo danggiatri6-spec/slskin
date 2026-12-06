@@ -17,8 +17,8 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
 
     # Stable FaceMesh indices: eye centers, nose tip, mouth corners, chin.
     _INDICES = {
-        "left_eye": 33,
-        "right_eye": 263,
+        "left_eye": (33, 133, 159, 145),
+        "right_eye": (362, 263, 386, 374),
         "nose_tip": 1,
         "mouth_left": 61,
         "mouth_right": 291,
@@ -56,8 +56,14 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
         points = result.multi_face_landmarks[0].landmark
 
         def xy(name: str) -> tuple[float, float]:
-            point = points[self._INDICES[name]]
-            return (float(min(1.0, max(0.0, point.x))), float(min(1.0, max(0.0, point.y))))
+            indices = self._INDICES[name]
+            if isinstance(indices, tuple):
+                x = sum(points[index].x for index in indices) / len(indices)
+                y = sum(points[index].y for index in indices) / len(indices)
+            else:
+                point = points[indices]
+                x, y = point.x, point.y
+            return (float(min(1.0, max(0.0, x))), float(min(1.0, max(0.0, y))))
 
         return FacialLandmarks(
             left_eye=xy("left_eye"),
