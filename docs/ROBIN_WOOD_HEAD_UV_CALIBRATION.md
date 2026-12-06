@@ -27,3 +27,14 @@ This calibration applies to the bundled classic SL system head mesh. EvoX and th
 Photo2Skin now accepts an optional `head_mesh` on `Photo2SkinPipeline`. Its own UVs, triangle indices and normals are used to rasterize the front-facing UV mask. The pipeline deliberately rejects an imported head mesh unless mesh-specific `custom_pairs` are supplied. This prevents a third-party/EvoX mesh from silently receiving classic SL anatomical target coordinates. The mesh-specific correspondence set must be calibrated for that head before processing.
 
 For a mesh-specific anatomical calibration, `build_mesh_alignment_pairs` resolves each named photo landmark to a UV point using a selected mesh triangle plus barycentric weights. This ties the target coordinate to the actual imported mesh topology and keeps the calibration portable across texture resolutions. The caller supplies and persists the face-index/barycentric profile for that exact mesh; no automatic anatomical classification is claimed.
+
+
+## Persistent mesh-specific calibration profiles
+
+- `MeshUVCalibrationProfile` stores named anatomical anchors as (triangle index, barycentric weights).
+- `mesh_uv_fingerprint` hashes the exact UV, face-index and normal buffers, including shapes and dtypes.
+- `Photo2SkinPipeline` validates the profile fingerprint against the supplied mesh at construction; a profile from a different mesh/topology is rejected.
+- During each photo conversion, the pipeline maps that photo's detected left/right eye, nose tip, mouth corners and chin to the profile's mesh UV anchors. This makes the source photo landmarks dynamic while the target UV anchors remain tied to the exact head mesh.
+- Explicit custom correspondences remain available for advanced workflows. A custom mesh without a matching profile or explicit correspondences is rejected.
+
+The profile provides a safe, reusable calibration mechanism. It does not automatically discover where the eyes, nose or mouth are on an arbitrary mesh: a calibration author must still identify the correct mesh triangles and barycentric positions once per head.
