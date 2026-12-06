@@ -12,20 +12,17 @@ from slskin_core.assets import (
     TextureResolution,
     create_default_appearance_state,
 )
-from slskin_core.bento.bento_skeleton import create_test_bento_skeleton
 from slskin_core.brush_engine import BrushDefinition, BrushEngine, BrushPresetRegistry
+from slskin_core.builtin_avatars import AvatarGender, generate_builtin_sl_avatar
 from slskin_core.creator import BrushSettings, PaintLayer, TextureDocument
 from slskin_core.history import HistoryDAG
 from slskin_core.mesh.mesh_model import SLMeshData
-from slskin_core.mesh.mesh_profile import SLMeshProfile
-from slskin_core.mesh.mesh_validator import validate_mesh_topology
-from slskin_core.mesh.skin_weights import SkinWeightTable, VertexWeightEntry
 from slskin_core.morph.morph_engine import MorphEngine
 from slskin_core.paint_engine import PaintEngine
 from slskin_core.photo2skin.photo2skin_pipeline import Photo2SkinPipeline, Photo2SkinResult
 from slskin_core.photo2skin.photo_parser import PhotoInput
 from slskin_core.project_io import load_project, save_project
-from slskin_core.test_assets import generate_test_avatar_mesh, generate_test_uv_texture
+from slskin_core.test_assets import generate_test_uv_texture
 
 
 class ProjectSession:
@@ -57,35 +54,12 @@ class ProjectSession:
         self.last_photo2skin_result: Photo2SkinResult | None = None
 
     def _build_proxy_mesh_data(self) -> SLMeshData:
-        verts, flat_idx = generate_test_avatar_mesh()
-        pos = verts[:, :3]
-        norms = verts[:, 3:6]
-        uvs = verts[:, 6:8]
-        faces = flat_idx.reshape(-1, 3)
-        report = validate_mesh_topology(pos, norms, uvs, faces, ["proxy_head"])
-        prof = SLMeshProfile(
-            name="procedural_test_proxy",
-            source_format="procedural",
-            source_sha256="procedural",
-            is_procedural_proxy=True,
-            validation=report,
-        )
-        return SLMeshData(
-            positions=pos,
-            normals=norms,
-            uvs=uvs,
-            faces=faces,
-            material_groups=["proxy_head"],
-            profile=prof,
-            skeleton=create_test_bento_skeleton(),
-            skin_weights=SkinWeightTable(
-                vertex_count=len(pos),
-                entries=[
-                    VertexWeightEntry(joint_names=["mHead"], weights=[1.0])
-                    for _ in range(len(pos))
-                ],
-            ),
-        )
+        return generate_builtin_sl_avatar("female")
+
+    def set_builtin_avatar(self, gender: AvatarGender) -> SLMeshData:
+        mesh = generate_builtin_sl_avatar(gender)
+        self.set_active_mesh(mesh)
+        return mesh
 
     def set_active_mesh(self, mesh: SLMeshData) -> None:
         self.active_mesh = mesh

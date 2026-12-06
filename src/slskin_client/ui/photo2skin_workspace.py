@@ -105,6 +105,8 @@ class Photo2SkinWorkspace(QWidget):
         right_layout = QVBoxLayout(right)
         right_layout.addWidget(QLabel("<b>3D 预览区域</b>"))
         self.viewport = Viewport3D(self)
+        mesh = self._session.active_mesh
+        self.viewport.set_mesh_geometry(mesh.positions, mesh.normals, mesh.uvs, mesh.faces)
         right_layout.addWidget(self.viewport, stretch=1)
         root.addWidget(right, stretch=3)
 

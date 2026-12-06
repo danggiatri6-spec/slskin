@@ -122,6 +122,11 @@ class CreatorWorkspace(QWidget):
         self.region_combo.addItem("3D 选中部位：身体 (Body)", "body")
         self.region_combo.currentIndexChanged.connect(self._on_3d_region_changed)
 
+        self.body_preset_combo = QComboBox()
+        self.body_preset_combo.addItem("内置模型：SL Female (女)", "female")
+        self.body_preset_combo.addItem("内置模型：SL Male (男)", "male")
+        self.body_preset_combo.currentIndexChanged.connect(self._on_body_preset_changed)
+
         for w in (
             self.new_blank_btn,
             self.new_tpl_btn,
@@ -133,6 +138,7 @@ class CreatorWorkspace(QWidget):
         ):
             top_bar.addWidget(w)
         top_bar.addWidget(self.project_info_label, stretch=1)
+        top_bar.addWidget(self.body_preset_combo)
         top_bar.addWidget(self.region_combo)
         root.addLayout(top_bar)
 
@@ -217,6 +223,7 @@ class CreatorWorkspace(QWidget):
         splitter.setSizes([410, 470, 360])
         self._setup_shortcuts()
         self.texture_editor.update_brush_preview(self._session.active_preset)
+        self._sync_3d_morphs()
 
         self.refresh_from_session()
 
@@ -505,6 +512,14 @@ class CreatorWorkspace(QWidget):
 
     def _on_active_layer_changed(self, layer_id: str) -> None:
         self._session.active_paint_layer_id = layer_id
+
+    def _on_body_preset_changed(self) -> None:
+        gender = self.body_preset_combo.currentData()
+        if gender not in ("female", "male"):
+            return
+        mesh = self._session.set_builtin_avatar(gender)
+        self.sl_export_panel.inspect_mesh(mesh)
+        self._sync_3d_morphs()
 
     def _on_3d_region_changed(self) -> None:
         region = self.region_combo.currentData()

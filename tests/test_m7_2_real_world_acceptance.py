@@ -213,3 +213,28 @@ def test_m7_2_security_dist_and_exception_sanitization() -> None:
     )
     assert "sk-prod" not in err_msg
     assert "[REDACTED_CREDENTIAL]" in err_msg
+
+
+def test_m7_2_builtin_female_and_male_sl_avatars_and_ui_switch(tmp_path: Path) -> None:
+    from slskin_core.builtin_avatars import generate_builtin_sl_avatar
+    from slskin_core.sl_export.dae_exporter import export_bento_dae
+
+    female = generate_builtin_sl_avatar("female")
+    male = generate_builtin_sl_avatar("male")
+    assert female.profile.is_procedural_proxy is True
+    assert male.profile.is_procedural_proxy is True
+    # Male shoulders/width are noticeably broader than female
+    assert float(np.max(male.positions[:, 0])) > float(np.max(female.positions[:, 0]))
+
+    _, f_rep = export_bento_dae(female, tmp_path / "female.dae")
+    _, m_rep = export_bento_dae(male, tmp_path / "male.dae")
+    assert f_rep.dae_self_check_passed is True
+    assert m_rep.dae_self_check_passed is True
+
+    _ = QApplication.instance() or QApplication(sys.argv[:1])
+    win = MainWindow()
+    ws = win.creator_ws
+    assert ws._session.active_mesh.profile.name == "sl_female_builtin_proxy"
+    ws.body_preset_combo.setCurrentIndex(1)
+    assert ws._session.active_mesh.profile.name == "sl_male_builtin_proxy"
+    win.close()

@@ -108,7 +108,7 @@ class Viewport3D(QOpenGLWidget):
         self._pending_image: Image.Image = generate_test_uv_texture(size=256)
         self._mesh_vertices, self._mesh_indices = generate_test_avatar_mesh()
 
-        self._yaw = -90.0
+        self._yaw = 0.0
         self._pitch = 6.0
         self._distance = 3.3
         self._pan_x = 0.0
