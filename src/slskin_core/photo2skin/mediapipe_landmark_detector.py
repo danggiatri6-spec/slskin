@@ -15,7 +15,10 @@ import numpy as np
 from PIL import Image
 
 from slskin_core.photo2skin.face_detector import FaceDetectionResult
-from slskin_core.photo2skin.landmark_detector import FacialLandmarks, LandmarkDetector
+from slskin_core.photo2skin.landmark_detector import (
+    FacialLandmarks,
+    LandmarkDetector,
+)
 
 
 _MODEL_URL = (
@@ -37,10 +40,12 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
     }
     _CONTOURS = {
         "left_eye": (
-            33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246
+            33, 7, 163, 144, 145, 153, 154, 155,
+            133, 173, 157, 158, 159, 160, 161, 246,
         ),
         "right_eye": (
-            362, 398, 384, 385, 386, 387, 388, 466, 263, 249, 390, 373, 374, 380, 381, 382
+            362, 398, 384, 385, 386, 387, 388, 466,
+            263, 249, 390, 373, 374, 380, 381, 382,
         ),
         "eyebrows": (
             70, 63, 105, 66, 107, 55, 65, 52, 53, 46,
@@ -50,7 +55,10 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
             168, 6, 197, 195, 5, 4, 1, 19, 94, 2, 98, 97, 326, 327, 294, 278, 344, 440, 275, 45,
             220, 115,
         ),
-        "lips": (61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146),
+        "lips": (
+            61, 185, 40, 39, 37, 0, 267, 269, 270, 409,
+            291, 375, 321, 405, 314, 17, 84, 181, 91, 146,
+        ),
     }
 
     def __init__(self, *, min_detection_confidence: float = 0.5) -> None:
