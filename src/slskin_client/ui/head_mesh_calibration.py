@@ -174,6 +174,7 @@ class HeadMeshCalibrationWidget(QWidget):
         self._mesh = mesh
         self._profile = None
         self._anchor_uvs.clear()
+        self.profile_changed.emit(None)
         self._face_offset = 0
         faces = np.asarray(mesh.faces, dtype=np.int32)
         ranges = getattr(mesh, "domain_face_ranges", {}) or {}
