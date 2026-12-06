@@ -8,17 +8,14 @@ backend instead.
 from __future__ import annotations
 
 import os
-from pathlib import Path
 import urllib.request
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
 from slskin_core.photo2skin.face_detector import FaceDetectionResult
-from slskin_core.photo2skin.landmark_detector import (
-    FacialLandmarks,
-    LandmarkDetector,
-)
+from slskin_core.photo2skin.landmark_detector import FacialLandmarks, LandmarkDetector
 
 
 _MODEL_URL = (
