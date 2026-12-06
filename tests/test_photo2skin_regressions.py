@@ -26,9 +26,12 @@ def test_photo2skin_project_preserves_upper_lower_base_textures_and_layers() -> 
 
     assert session.texture_doc.doc_id == original_doc_id
     assert any(item.layer_id == layer.layer_id for item in session.texture_doc.paint_layers)
-    assert tuple(session.get_base_texture(SkinUVDomain.UPPER_BODY).getpixel((0, 0))) == (12, 80, 140, 255)
-    assert tuple(session.get_base_texture(SkinUVDomain.LOWER_BODY).getpixel((0, 0))) == (90, 30, 110, 255)
-    assert tuple(session.paint_engine.get_layer_buffer(layer.layer_id)[10, 10]) == (200, 100, 50, 255)
+    upper_pixel = session.get_base_texture(SkinUVDomain.UPPER_BODY).getpixel((0, 0))
+    assert tuple(upper_pixel) == (12, 80, 140, 255)
+    lower_pixel = session.get_base_texture(SkinUVDomain.LOWER_BODY).getpixel((0, 0))
+    assert tuple(lower_pixel) == (90, 30, 110, 255)
+    layer_pixel = session.paint_engine.get_layer_buffer(layer.layer_id)[10, 10]
+    assert tuple(layer_pixel) == (200, 100, 50, 255)
 
 
 def test_face_segmentation_keeps_eye_and_lip_pixels_for_texture_projection() -> None:
