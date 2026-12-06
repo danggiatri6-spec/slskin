@@ -5,6 +5,7 @@ from slskin_core.photo2skin.photo_alignment import (
     MeshUVCalibrationProfile,
     _build_sl_head_tps_correspondences,
     build_mesh_alignment_pairs,
+    build_photo_alignment_points,
     mesh_uv_fingerprint,
 )
 from slskin_core.photo2skin.uv_projection import (
@@ -93,17 +94,26 @@ def test_mesh_alignment_anchors_resolve_uv_by_barycentric_coordinates():
         faces = np.array([[0, 1, 2]], dtype=np.int32)
         uvs = np.array([[0.2, 0.2], [0.8, 0.2], [0.5, 0.8]], dtype=np.float32)
 
-    pairs = build_mesh_alignment_pairs(
-        ImportedMesh(),
-        {"left_eye": (0.3, 0.4), "right_eye": (0.7, 0.4)},
-        {
-            "left_eye": (0, (1.0, 0.0, 0.0)),
-            "right_eye": (0, (0.0, 1.0, 0.0)),
-        },
-    )
+    photo_points = {
+        "eye_center_left": (0.3, 0.4),
+        "eye_center_right": (0.7, 0.4),
+        "nose_tip": (0.5, 0.55),
+        "mouth_corner_left": (0.4, 0.7),
+        "mouth_corner_right": (0.6, 0.7),
+        "chin": (0.5, 0.9),
+        "temple_left": (0.1, 0.4),
+    }
+    anchors = {
+        name: (0, (1.0, 0.0, 0.0))
+        for name in photo_points
+    }
+    anchors["eye_center_right"] = (0, (0.0, 1.0, 0.0))
+
+    pairs = build_mesh_alignment_pairs(ImportedMesh(), photo_points, anchors)
 
     assert pairs[0].uv == (0.2, 0.2)
     assert pairs[1].uv == (0.8, 0.2)
+    assert len(pairs) == 7
 
 
 def test_mesh_alignment_rejects_invalid_barycentric_weights():
@@ -116,8 +126,22 @@ def test_mesh_alignment_rejects_invalid_barycentric_weights():
     with pytest.raises(ValueError, match="sum to 1"):
         build_mesh_alignment_pairs(
             ImportedMesh(),
-            {"nose": (0.5, 0.5)},
-            {"nose": (0, (0.5, 0.5, 0.5))},
+            {
+                "eye_center_left": (0.3, 0.4),
+                "eye_center_right": (0.7, 0.4),
+                "nose_tip": (0.5, 0.5),
+                "mouth_corner_left": (0.4, 0.7),
+                "mouth_corner_right": (0.6, 0.7),
+                "chin": (0.5, 0.9),
+            },
+            {
+                "eye_center_left": (0, (1.0, 0.0, 0.0)),
+                "eye_center_right": (0, (0.0, 1.0, 0.0)),
+                "nose_tip": (0, (0.5, 0.5, 0.5)),
+                "mouth_corner_left": (0, (1.0, 0.0, 0.0)),
+                "mouth_corner_right": (0, (1.0, 0.0, 0.0)),
+                "chin": (0, (1.0, 0.0, 0.0)),
+            },
         )
 
 
@@ -135,7 +159,14 @@ def test_mesh_calibration_profile_is_bound_to_exact_mesh_uv_topology():
     mesh = ImportedMesh()
     anchors = {
         name: (0, (1.0, 0.0, 0.0))
-        for name in ("left_eye", "right_eye", "nose_tip", "mouth_left", "mouth_right", "chin")
+        for name in (
+            "eye_center_left",
+            "eye_center_right",
+            "nose_tip",
+            "mouth_corner_left",
+            "mouth_corner_right",
+            "chin",
+        )
     }
     profile = MeshUVCalibrationProfile(
         mesh_fingerprint=mesh_uv_fingerprint(mesh),
@@ -149,3 +180,15 @@ def test_mesh_calibration_profile_is_bound_to_exact_mesh_uv_topology():
     changed_mesh.uvs[0, 0] = 0.25
     with pytest.raises(ValueError, match="does not match"):
         Photo2SkinPipeline(head_mesh=changed_mesh, mesh_calibration=profile)
+
+
+
+def test_photo_alignment_points_include_full_face_contour_controls():
+    from slskin_core.photo2skin.photo_alignment import MESH_ALIGNMENT_ANCHOR_NAMES
+
+    points = build_photo_alignment_points(_landmarks())
+
+    assert tuple(points) == MESH_ALIGNMENT_ANCHOR_NAMES
+    assert len(points) == 29
+    assert "temple_left" in points
+    assert "jaw_right" in points
