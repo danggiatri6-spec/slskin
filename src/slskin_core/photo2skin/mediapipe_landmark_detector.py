@@ -1,21 +1,32 @@
-"""Optional MediaPipe FaceMesh landmark backend for Photo2Skin.
+"""Optional MediaPipe Tasks FaceLandmarker backend.
 
-Install with: pip install -e ".[photo_ml]"
-The backend is optional; callers can retain the deterministic heuristic fallback.
+The official task model is downloaded on first use and cached per user. If the
+model or optional package is unavailable, detector_factory uses the heuristic
+backend instead.
 """
 
 from __future__ import annotations
 
+import os
+import urllib.request
+from pathlib import Path
+
+import numpy as np
 from PIL import Image
 
 from slskin_core.photo2skin.face_detector import FaceDetectionResult
 from slskin_core.photo2skin.landmark_detector import FacialLandmarks, LandmarkDetector
 
 
-class MediaPipeLandmarkDetector(LandmarkDetector):
-    """Detect anatomical anchors using MediaPipe FaceMesh (468-point mesh)."""
+_MODEL_URL = (
+    "https://storage.googleapis.com/mediapipe-models/face_landmarker/"
+    "face_landmarker/float16/latest/face_landmarker.task"
+)
 
-    # Stable FaceMesh indices: eye centers, nose tip, mouth corners, chin.
+
+class MediaPipeLandmarkDetector(LandmarkDetector):
+    """Detect detailed facial anchors and contours using MediaPipe Tasks."""
+
     _INDICES = {
         "left_eye": (33, 133, 159, 145),
         "right_eye": (362, 263, 386, 374),
@@ -33,34 +44,75 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
     }
 
     def __init__(self, *, min_detection_confidence: float = 0.5) -> None:
+        self.min_detection_confidence = min_detection_confidence
+        self._landmarker = None
+
+    @staticmethod
+    def _model_path() -> Path:
+        configured = os.environ.get("SLSKIN_FACE_LANDMARKER_MODEL")
+        if configured:
+            path = Path(configured).expanduser()
+            if not path.is_file():
+                raise RuntimeError(f"Configured FaceLandmarker model does not exist: {path}")
+            return path
+
+        cache = Path.home() / ".cache" / "slskin" / "models"
+        cache.mkdir(parents=True, exist_ok=True)
+        model_path = cache / "face_landmarker.task"
+        if model_path.is_file() and model_path.stat().st_size > 100_000:
+            return model_path
+
+        temporary = model_path.with_suffix(".task.download")
         try:
-            import mediapipe as mp
-        except ImportError as exc:
+            request = urllib.request.Request(
+                _MODEL_URL, headers={"User-Agent": "slskin-photo2skin/1.0"}
+            )
+            with urllib.request.urlopen(request, timeout=25) as response:
+                data = response.read(40 * 1024 * 1024 + 1)
+            if len(data) < 100_000 or len(data) > 40 * 1024 * 1024:
+                raise RuntimeError("Downloaded FaceLandmarker model has an invalid size.")
+            temporary.write_bytes(data)
+            temporary.replace(model_path)
+        except Exception as exc:
+            temporary.unlink(missing_ok=True)
             raise RuntimeError(
-                "MediaPipe is not installed. Install slskin with the photo_ml extra."
+                "FaceLandmarker model unavailable; install it or configure "
+                "SLSKIN_FACE_LANDMARKER_MODEL."
             ) from exc
+        return model_path
 
-        solutions = getattr(mp, "solutions", None)
-        face_mesh = getattr(solutions, "face_mesh", None) if solutions else None
-        if face_mesh is None:
-            raise RuntimeError("This MediaPipe build does not expose solutions.face_mesh.")
+    def _ensure_landmarker(self) -> None:
+        if self._landmarker is not None:
+            return
+        try:
+            from mediapipe.tasks import python
+            from mediapipe.tasks.python import vision
+        except ImportError as exc:
+            raise RuntimeError("Install the optional dependency with .[photo_ml].") from exc
 
-        self._mesh = face_mesh.FaceMesh(
-            static_image_mode=True,
-            max_num_faces=1,
-            refine_landmarks=True,
-            min_detection_confidence=min_detection_confidence,
+        options = vision.FaceLandmarkerOptions(
+            base_options=python.BaseOptions(model_asset_path=str(self._model_path())),
+            running_mode=vision.RunningMode.IMAGE,
+            num_faces=1,
+            min_face_detection_confidence=self.min_detection_confidence,
+            min_face_presence_confidence=self.min_detection_confidence,
+            min_tracking_confidence=self.min_detection_confidence,
+            output_face_blendshapes=False,
+            output_facial_transformation_matrixes=False,
         )
+        self._landmarker = vision.FaceLandmarker.create_from_options(options)
 
     def detect(self, image: Image.Image, face: FaceDetectionResult) -> FacialLandmarks:
-        import numpy as np
+        import mediapipe as mp
 
+        self._ensure_landmarker()
         rgb = np.asarray(image.convert("RGB"))
-        result = self._mesh.process(rgb)
-        if not result.multi_face_landmarks:
+        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+        result = self._landmarker.detect(mp_image)
+        if not result.face_landmarks:
             raise ValueError("MediaPipe could not detect a face in the supplied image.")
 
-        points = result.multi_face_landmarks[0].landmark
+        points = result.face_landmarks[0]
 
         def xy(name: str) -> tuple[float, float]:
             indices = self._INDICES[name]
@@ -70,12 +122,12 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
             else:
                 point = points[indices]
                 x, y = point.x, point.y
-            return (float(min(1.0, max(0.0, x))), float(min(1.0, max(0.0, y))))
+            return (float(np.clip(x, 0.0, 1.0)), float(np.clip(y, 0.0, 1.0)))
 
         contours = {
             name: [
-                (float(min(1.0, max(0.0, points[index].x))),
-                 float(min(1.0, max(0.0, points[index].y))))
+                (float(np.clip(points[index].x, 0.0, 1.0)),
+                 float(np.clip(points[index].y, 0.0, 1.0)))
                 for index in indices
             ]
             for name, indices in self._CONTOURS.items()
@@ -87,9 +139,11 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
             mouth_left=xy("mouth_left"),
             mouth_right=xy("mouth_right"),
             chin=xy("chin"),
-            backend_name="mediapipe-facemesh-468",
+            backend_name="mediapipe-tasks-face-landmarker",
             feature_contours=contours,
         )
 
     def close(self) -> None:
-        self._mesh.close()
+        if self._landmarker is not None:
+            self._landmarker.close()
+            self._landmarker = None
