@@ -98,7 +98,11 @@ class Photo2SkinWorkspace(QWidget):
         left_layout.addWidget(QLabel("<b>Photo2Skin 管线状态</b>"))
         self.status_box = QTextEdit()
         self.status_box.setReadOnly(True)
-        self.status_box.setPlainText("[就绪] 导入正/侧面照片并点击“生成 UV 皮肤贴图”。")
+        self.status_box.setPlainText(
+            "[就绪] 此处仅用于导入人像照片（正/侧面）生成 UV 皮肤贴图。\n"
+            "如需导入现成的 Head / Upper / Lower 皮肤 Texture，"
+            "请切换到顶部「2. Creator」标签页。"
+        )
         left_layout.addWidget(self.status_box, stretch=1)
 
         right = QWidget(self)
