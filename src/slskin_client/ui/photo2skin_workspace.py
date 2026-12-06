@@ -198,9 +198,27 @@ class Photo2SkinWorkspace(QWidget):
                 None,
             )
             layer = existing or doc.add_paint_layer("Photo2Skin Result", uv_domain=target_domain)
-            self._session.paint_engine.set_layer_buffer(
-                layer.layer_id, np.array(result.texture_rgba, dtype=np.uint8)
-            )
+            result_pixels = np.array(result.texture_rgba.convert("RGBA"), dtype=np.uint8)
+            self._session.paint_engine.set_layer_buffer(layer.layer_id, result_pixels)
+
+            # Keep the complete Photo2Skin result as the base overlay, then expose
+            # facial features as separate editable alpha layers above it.
+            for feature_name, feature_mask in result.feature_masks_uv.items():
+                feature_layer_name = f"Photo2Skin {feature_name.replace('_', ' ').title()}"
+                feature_layer = next(
+                    (
+                        item for item in doc.paint_layers
+                        if item.name == feature_layer_name and item.uv_domain == target_domain
+                    ),
+                    None,
+                )
+                feature_layer = feature_layer or doc.add_paint_layer(
+                    feature_layer_name, uv_domain=target_domain
+                )
+                feature_pixels = result_pixels.copy()
+                feature_pixels[..., 3] = np.clip(feature_mask * 255.0, 0, 255).astype(np.uint8)
+                self._session.paint_engine.set_layer_buffer(feature_layer.layer_id, feature_pixels)
+
             self.status_box.append(
                 f"[完成] 域={target_domain.value}, 畸变矫正={result.quality.distortion_corrected}, "
                 f"对齐={result.quality.warp_mode}, 覆盖率={result.quality.coverage_ratio:.2%}, "
