@@ -216,6 +216,9 @@ class CreatorWorkspace(QWidget):
         inspector.addTab(self.uv_cal_panel, "UV 区域")
 
         self.head_mesh_calibration = HeadMeshCalibrationWidget(self)
+        self.head_mesh_calibration.profile_changed.connect(
+            self._on_head_mesh_calibration_changed
+        )
         self.head_mesh_calibration.bind_mesh(self._session.active_mesh)
         inspector.addTab(self.head_mesh_calibration, "头部锚点校准")
 
@@ -527,6 +530,9 @@ class CreatorWorkspace(QWidget):
 
     def _on_active_layer_changed(self, layer_id: str) -> None:
         self._session.active_paint_layer_id = layer_id
+
+    def _on_head_mesh_calibration_changed(self, profile) -> None:
+        self._session.head_mesh_calibration_profile = profile
 
     def _on_body_preset_changed(self) -> None:
         gender = self.body_preset_combo.currentData()
