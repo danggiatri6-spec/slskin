@@ -16,6 +16,7 @@ from PIL import Image
 
 from slskin_core.photo2skin.face_detector import FaceDetectionResult, FaceDetector
 from slskin_core.photo2skin.landmark_detector import FacialLandmarks, LandmarkDetector
+from slskin_core.runtime_paths import get_resource_root
 
 _MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/face_landmarker/"
@@ -72,6 +73,10 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
             if not path.is_file():
                 raise RuntimeError(f"Configured FaceLandmarker model does not exist: {path}")
             return path
+
+        bundled_model = get_resource_root() / "models" / "face_landmarker.task"
+        if bundled_model.is_file() and bundled_model.stat().st_size > 100_000:
+            return bundled_model
 
         cache = Path.home() / ".cache" / "slskin" / "models"
         cache.mkdir(parents=True, exist_ok=True)
