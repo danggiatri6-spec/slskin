@@ -1,7 +1,10 @@
 import numpy as np
 
 from slskin_core.photo2skin.landmark_detector import FacialLandmarks
-from slskin_core.photo2skin.photo_alignment import _build_sl_head_tps_correspondences
+from slskin_core.photo2skin.photo_alignment import (
+    _build_sl_head_tps_correspondences,
+    build_mesh_alignment_pairs,
+)
 from slskin_core.photo2skin.uv_projection import (
     mesh_front_face_uv_mask,
     rasterize_front_uv_island_mask,
@@ -81,3 +84,36 @@ def test_imported_head_mesh_does_not_silently_reuse_classic_sl_anchors():
     pipeline = Photo2SkinPipeline(head_mesh=object())
     with pytest.raises(ValueError, match="mesh-specific"):
         pipeline.run([], Image.new("RGBA", (64, 64)), target_size=64)
+
+
+def test_mesh_alignment_anchors_resolve_uv_by_barycentric_coordinates():
+    class ImportedMesh:
+        faces = np.array([[0, 1, 2]], dtype=np.int32)
+        uvs = np.array([[0.2, 0.2], [0.8, 0.2], [0.5, 0.8]], dtype=np.float32)
+
+    pairs = build_mesh_alignment_pairs(
+        ImportedMesh(),
+        {"left_eye": (0.3, 0.4), "right_eye": (0.7, 0.4)},
+        {
+            "left_eye": (0, (1.0, 0.0, 0.0)),
+            "right_eye": (0, (0.0, 1.0, 0.0)),
+        },
+    )
+
+    assert pairs[0].uv == (0.2, 0.2)
+    assert pairs[1].uv == (0.8, 0.2)
+
+
+def test_mesh_alignment_rejects_invalid_barycentric_weights():
+    import pytest
+
+    class ImportedMesh:
+        faces = np.array([[0, 1, 2]], dtype=np.int32)
+        uvs = np.array([[0.2, 0.2], [0.8, 0.2], [0.5, 0.8]], dtype=np.float32)
+
+    with pytest.raises(ValueError, match="sum to 1"):
+        build_mesh_alignment_pairs(
+            ImportedMesh(),
+            {"nose": (0.5, 0.5)},
+            {"nose": (0, (0.5, 0.5, 0.5))},
+        )
