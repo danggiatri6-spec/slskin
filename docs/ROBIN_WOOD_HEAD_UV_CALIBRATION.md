@@ -12,9 +12,9 @@ Reference: the 1024x1024 Robin Wood / SL Avatar Head UV template supplied in the
 
 ## Calibration anchors
 
-The anatomical control points are aligned to the visible template: eye line near y=0.22, nose tip near y=0.326, mouth near y=0.407, and chin near y=0.548. The full-face outer controls extend to x=0.035..0.965 and y=0.055..0.575.
+The anatomical control points are aligned to the visible template: eye line near y=0.22, nose tip near y=0.326, mouth near y=0.407, and chin near y=0.515. The full-face outer controls extend to x=0.035..0.965 and y=0.055..0.575.
 
-The face-island silhouette is encoded in `uv_projection.py` as an antialiased polygon. It intentionally stops above the detached ear/neck islands. Only the island outline receives a narrow feather; there is no per-feature blur.
+The face-island silhouette is encoded in `uv_projection.py` as an antialiased polygon. Additional TPS contour anchors constrain the hairline, temples, cheeks and jaw rather than stretching between only four corner controls. It intentionally stops above the detached ear/neck islands. Only the island outline receives a narrow feather; there is no per-feature blur.
 
 ## Important limitation
 
