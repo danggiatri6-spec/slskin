@@ -26,6 +26,8 @@ def build_llm_morph_target(
     vertex_count: int,
     mesh_profile_id: str,
     category: str = "face",
+    min_weight: float,
+    max_weight: float,
 ) -> VertexMorphTarget:
     """Expand an LLM sparse morph into a validated full-size native morph target.
 
@@ -34,6 +36,8 @@ def build_llm_morph_target(
     """
     if vertex_count <= 0:
         raise ValueError("vertex_count must be positive.")
+    if not np.isfinite([min_weight, max_weight]).all() or min_weight > max_weight:
+        raise ValueError("Morph parameter limits must be finite and ordered.")
     indices = np.asarray(morph.vertex_indices, dtype=np.int64)
     sparse_deltas = np.asarray(morph.coords_delta, dtype=np.float32)
     if indices.ndim != 1:
@@ -58,8 +62,8 @@ def build_llm_morph_target(
             category=category,
             mesh_profile_id=mesh_profile_id,
             is_official_sl_morph=True,
-            min_weight=-1.0,
-            max_weight=1.0,
+            min_weight=min_weight,
+            max_weight=max_weight,
         ),
         delta_positions=dense_deltas,
         vertex_mask=mask,
