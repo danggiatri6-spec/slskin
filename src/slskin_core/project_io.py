@@ -15,6 +15,10 @@ from slskin_core.mask_engine import rasterize_selection, save_mask_png
 from slskin_core.paint_engine import PaintEngine
 
 
+class ProjectRecoveryError(RuntimeError):
+    """Raised when both primary project.json and backup project.json.bak fail recovery."""
+
+
 def save_project(
     project_dir: str | Path,
     state: AppearanceState,
@@ -57,13 +61,29 @@ def load_project(project_dir: str | Path) -> tuple[AppearanceState, PaintEngine]
     root = Path(project_dir)
     manifest_path = root / "project.json"
     backup_path = root / "project.json.bak"
+    stale_tmp = root / "project.json.tmp"
+    if stale_tmp.exists():
+        try:
+            stale_tmp.unlink()
+        except OSError:
+            pass
     try:
         state = AppearanceState.model_validate_json(manifest_path.read_text(encoding="utf-8"))
-    except Exception:
+    except Exception as primary_exc:
         if backup_path.exists():
-            state = AppearanceState.model_validate_json(backup_path.read_text(encoding="utf-8"))
+            try:
+                state = AppearanceState.model_validate_json(
+                    backup_path.read_text(encoding="utf-8")
+                )
+            except Exception as backup_exc:
+                raise ProjectRecoveryError(
+                    "项目文件与备份均已损坏，无法恢复（已保留原始文件未覆盖）："
+                    f"{backup_exc}"
+                ) from backup_exc
         else:
-            raise
+            raise ProjectRecoveryError(
+                f"项目文件损坏且无可用备份（已保留原始文件未覆盖）：{primary_exc}"
+            ) from primary_exc
 
     if isinstance(state.texture_doc, dict):
         state.texture_doc = TextureDocument.model_validate(state.texture_doc)
