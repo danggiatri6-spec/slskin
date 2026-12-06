@@ -44,9 +44,11 @@ class Photo2SkinPipeline:
         self,
         face_detector: FaceDetector | None = None,
         landmark_detector: LandmarkDetector | None = None,
+        head_mesh: object | None = None,
     ) -> None:
         self.face_detector = face_detector or HeuristicFaceDetector()
         self.landmark_detector = landmark_detector or HeuristicLandmarkDetector()
+        self.head_mesh = head_mesh
 
     def run(
         self,
@@ -59,6 +61,12 @@ class Photo2SkinPipeline:
         seams: list[UVSeam] | None = None,
         protection_mask: np.ndarray | None = None,
     ) -> Photo2SkinResult:
+        if self.head_mesh is not None and not custom_pairs:
+            raise ValueError(
+                "A custom head mesh requires mesh-specific photo-to-UV landmark pairs; "
+                "classic SL/Robin Wood anchors are not applied automatically."
+            )
+
         views: list[tuple[Image.Image, np.ndarray]] = []
         detected_landmarks: list[FacialLandmarks] = []
         lighting_warnings: list[str] = []
@@ -100,6 +108,7 @@ class Photo2SkinPipeline:
                 view_angle=meta.view_angle,
                 target_size=target_size,
                 custom_pairs=custom_pairs,
+                mesh_data=self.head_mesh,
             )
             views.append((warped_img, conf))
 
