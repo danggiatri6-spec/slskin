@@ -56,6 +56,20 @@ class Photo2SkinPipeline:
         self.landmark_detector = landmark_detector or HeuristicLandmarkDetector()
         self.head_mesh = head_mesh
         self.mesh_calibration = mesh_calibration
+        if mesh_calibration is not None:
+            required_anchors = {
+                "left_eye",
+                "right_eye",
+                "nose_tip",
+                "mouth_left",
+                "mouth_right",
+                "chin",
+            }
+            if set(mesh_calibration.anchor_faces) != required_anchors:
+                raise ValueError(
+                    "Mesh calibration must define left_eye, right_eye, nose_tip, "
+                    "mouth_left, mouth_right and chin anchors."
+                )
         if head_mesh is not None and mesh_calibration is not None:
             actual_fingerprint = mesh_uv_fingerprint(head_mesh)
             if mesh_calibration.mesh_fingerprint != actual_fingerprint:
