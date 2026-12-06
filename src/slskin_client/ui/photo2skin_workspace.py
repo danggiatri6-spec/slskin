@@ -79,7 +79,7 @@ class Photo2SkinWorkspace(QWidget):
         action_row = QHBoxLayout()
         self.convert_btn = QPushButton("生成 UV 皮肤贴图")
         self.accept_btn = QPushButton("接受并转入 Creator")
-        self.prepare_btn = self.convert_btn  # Backward compatibility alias
+        self.prepare_btn = self.convert_btn
         self.open_creator_btn = self.accept_btn
         self.convert_btn.clicked.connect(self._on_prepare_project)
         self.accept_btn.clicked.connect(self._on_accept_to_creator)
@@ -110,7 +110,7 @@ class Photo2SkinWorkspace(QWidget):
         self.status_box = QTextEdit()
         self.status_box.setReadOnly(True)
         self.status_box.setPlainText(
-            "[就绪] 此处仅用于导入人像照片（正/侧面）生成 UV 皮肤贴图。\n"
+            "[就绪] 导入整张人脸照片，保留连续的额头、眼睛、鼻子、嘴唇和脸颊纹理。\n"
             "如需导入现成的 Head / Upper / Lower 皮肤 Texture，"
             "请切换到顶部「2. Creator」标签页。"
         )
@@ -198,50 +198,44 @@ class Photo2SkinWorkspace(QWidget):
             )
             self._session.last_photo2skin_result = result
             doc = self._session.texture_doc
-            existing = next(
+
+            # One continuous photograph layer: keep the complete warped face together.
+            # Do not subtract eye/nose/lip masks or stack feathered feature cut-outs.
+            legacy_names = {
+                "Photo2Skin Left Eye",
+                "Photo2Skin Right Eye",
+                "Photo2Skin Eyebrows",
+                "Photo2Skin Nose",
+                "Photo2Skin Lips",
+            }
+            for old_layer in list(doc.paint_layers):
+                if old_layer.uv_domain == target_domain and old_layer.name in legacy_names:
+                    doc.remove_paint_layer(old_layer.layer_id)
+                    self._session.paint_engine.remove_layer_buffer(old_layer.layer_id)
+
+            layer = next(
                 (
-                    lyr
-                    for lyr in doc.paint_layers
+                    lyr for lyr in doc.paint_layers
                     if lyr.name == "Photo2Skin Result" and lyr.uv_domain == target_domain
                 ),
                 None,
             )
-            layer = existing or doc.add_paint_layer("Photo2Skin Result", uv_domain=target_domain)
+            layer = layer or doc.add_paint_layer("Photo2Skin Result", uv_domain=target_domain)
             result_pixels = np.array(result.texture_rgba.convert("RGBA"), dtype=np.uint8)
-            feature_union = np.zeros(result_pixels.shape[:2], dtype=np.float32)
-            for feature_mask in result.feature_masks_uv.values():
-                feature_union = np.maximum(feature_union, np.clip(feature_mask, 0.0, 1.0))
-
-            # Remove feature pixels from the skin base so each facial feature can
-            # genuinely be hidden, recolored, or painted independently.
-            base_pixels = result_pixels.copy()
-            base_pixels[..., 3] = (
-                base_pixels[..., 3].astype(np.float32) * (1.0 - feature_union)
-            ).astype(np.uint8)
-            self._session.paint_engine.set_layer_buffer(layer.layer_id, base_pixels)
-
-            # Each semantic feature is a separate RGBA layer with its own alpha.
-            for feature_name, feature_mask in result.feature_masks_uv.items():
-                feature_layer_name = f"Photo2Skin {feature_name.replace('_', ' ').title()}"
-                feature_layer = next(
-                    (
-                        item for item in doc.paint_layers
-                        if item.name == feature_layer_name and item.uv_domain == target_domain
+            confidence = np.clip(result.confidence_mask, 0.0, 1.0)
+            if confidence.shape != result_pixels.shape[:2]:
+                confidence = np.array(
+                    __import__("PIL").Image.fromarray(confidence, mode="F").resize(
+                        (res_int, res_int), __import__("PIL").Image.Resampling.BILINEAR
                     ),
-                    None,
+                    dtype=np.float32,
                 )
-                feature_layer = feature_layer or doc.add_paint_layer(
-                    feature_layer_name, uv_domain=target_domain
-                )
-                feature_pixels = result_pixels.copy()
-                feature_alpha = np.clip(feature_mask, 0.0, 1.0)
-                feature_pixels[..., 3] = (
-                    feature_alpha * result_pixels[..., 3].astype(np.float32)
-                ).astype(np.uint8)
-                self._session.paint_engine.set_layer_buffer(feature_layer.layer_id, feature_pixels)
+            result_pixels[..., 3] = np.clip(confidence * 255.0, 0, 255).astype(np.uint8)
+            self._session.paint_engine.set_layer_buffer(layer.layer_id, result_pixels)
 
             self.status_box.append(
-                f"[完成] 域={target_domain.value}, 畸变矫正={result.quality.distortion_corrected}, "
+                f"[完成] 连续整脸投射；域={target_domain.value}, "
+                f"畸变矫正={result.quality.distortion_corrected}, "
                 f"对齐={result.quality.warp_mode}, 覆盖率={result.quality.coverage_ratio:.2%}, "
                 f"平均亮度={result.quality.mean_luminance}, 接缝={len(seams)}"
             )
@@ -272,7 +266,6 @@ class Photo2SkinWorkspace(QWidget):
     def export_composited_all(
         self, output_dir: str | Path, fmt: str = "PNG"
     ) -> dict[SkinUVDomain, Path]:
-        """Export all 3 composited SL skin domains (head/upper/lower) to `output_dir`."""
         out_root = Path(output_dir)
         out_root.mkdir(parents=True, exist_ok=True)
         ext = "tga" if fmt.strip().upper() == "TGA" else "png"
