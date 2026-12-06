@@ -3,6 +3,7 @@ import numpy as np
 from slskin_core.photo2skin.landmark_detector import FacialLandmarks
 from slskin_core.photo2skin.photo_alignment import _build_sl_head_tps_correspondences
 from slskin_core.photo2skin.uv_projection import (
+    mesh_front_face_uv_mask,
     rasterize_front_uv_island_mask,
     robin_wood_front_face_mask,
 )
@@ -56,3 +57,27 @@ def test_native_sl_head_front_uv_mask_is_loaded_from_real_mesh():
     assert np.isfinite(mask).all()
     assert float(mask.max()) > 0.95
     assert 0.05 < float(np.mean(mask)) < 0.75
+
+
+
+def test_imported_head_mesh_uses_its_own_uv_buffers():
+    class ImportedMesh:
+        uvs = np.array([[0.2, 0.2], [0.8, 0.2], [0.5, 0.8]], dtype=np.float32)
+        faces = np.array([[0, 1, 2]], dtype=np.int32)
+        normals = np.array([[0, 0, 1], [0, 0, 1], [0, 0, 1]], dtype=np.float32)
+
+    mask = mesh_front_face_uv_mask(ImportedMesh(), target_size=96)
+
+    assert mask.shape == (96, 96)
+    assert mask[48, 48] > 0.95
+
+
+def test_imported_head_mesh_does_not_silently_reuse_classic_sl_anchors():
+    import pytest
+    from PIL import Image
+
+    from slskin_core.photo2skin.photo2skin_pipeline import Photo2SkinPipeline
+
+    pipeline = Photo2SkinPipeline(head_mesh=object())
+    with pytest.raises(ValueError, match="mesh-specific"):
+        pipeline.run([], Image.new("RGBA", (64, 64)), target_size=64)
