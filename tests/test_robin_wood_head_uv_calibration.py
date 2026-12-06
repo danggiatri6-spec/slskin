@@ -127,6 +127,7 @@ def test_mesh_calibration_profile_is_bound_to_exact_mesh_uv_topology():
     from slskin_core.photo2skin.photo2skin_pipeline import Photo2SkinPipeline
 
     class ImportedMesh:
+        positions = np.array([[0, 0, 0], [1, 0, 0], [0.5, 1, 0]], dtype=np.float32)
         uvs = np.array([[0.2, 0.2], [0.8, 0.2], [0.5, 0.8]], dtype=np.float32)
         faces = np.array([[0, 1, 2]], dtype=np.int32)
         normals = np.array([[0, 0, 1], [0, 0, 1], [0, 0, 1]], dtype=np.float32)
