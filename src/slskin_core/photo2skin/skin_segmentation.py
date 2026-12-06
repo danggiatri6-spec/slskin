@@ -31,9 +31,9 @@ def segment_skin_region(
         if down[1] < 0:
             down = -down
         face_height = max(float(np.dot(chin - eye_mid, down)), eye_dist * 1.1)
-        center = eye_mid + down * (0.20 * face_height)
+        center = eye_mid + down * (0.15 * face_height)
         radius_x = 1.05 * eye_dist
-        radius_y = 0.78 * face_height
+        radius_y = 0.90 * face_height
     else:
         x0, y0, x1, y1 = face.bbox_norm
         center = np.array([(x0 + x1) * 0.5, y0 + 0.52 * (y1 - y0)], dtype=np.float32)
