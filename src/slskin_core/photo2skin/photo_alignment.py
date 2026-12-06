@@ -42,6 +42,50 @@ def mesh_uv_fingerprint(mesh_data: object) -> str:
     return digest.hexdigest()
 
 
+MESH_ALIGNMENT_ANCHOR_NAMES = (
+    "brow_left",
+    "brow_right",
+    "eye_outer_left",
+    "eye_center_left",
+    "eye_inner_left",
+    "eye_inner_right",
+    "eye_center_right",
+    "eye_outer_right",
+    "nose_bridge",
+    "nose_tip",
+    "nose_wing_left",
+    "nose_wing_right",
+    "mouth_corner_left",
+    "lip_top",
+    "lip_bottom",
+    "mouth_corner_right",
+    "chin",
+    "face_top_left",
+    "face_top_right",
+    "face_bottom_left",
+    "face_bottom_right",
+    "hairline_left",
+    "hairline_right",
+    "temple_left",
+    "temple_right",
+    "cheek_left",
+    "cheek_right",
+    "jaw_left",
+    "jaw_right",
+)
+
+
+def build_photo_alignment_points(
+    landmarks: FacialLandmarks,
+) -> dict[str, tuple[float, float]]:
+    """Create named photo-space controls for the full facial surface and contour."""
+    src_points, _ = _build_sl_head_tps_correspondences(landmarks)
+    return {
+        name: (float(point[0]), float(point[1]))
+        for name, point in zip(MESH_ALIGNMENT_ANCHOR_NAMES, src_points, strict=True)
+    }
+
+
 def build_mesh_alignment_pairs(
     mesh_data: object,
     photo_points: dict[str, tuple[float, float]],
@@ -53,16 +97,26 @@ def build_mesh_alignment_pairs(
     hard-coded Robin Wood pixel coordinates. The face index and barycentric
     coordinates are stored in a head-specific calibration profile by the caller.
     """
-    if set(photo_points) != set(anchor_faces):
-        missing = sorted(set(photo_points) - set(anchor_faces))
-        extra = sorted(set(anchor_faces) - set(photo_points))
-        raise ValueError(f"Photo/mesh anchor names differ; missing={missing}, extra={extra}")
+    unknown = sorted(set(anchor_faces) - set(photo_points))
+    if unknown:
+        raise ValueError(f"Mesh calibration contains unknown photo anchors: {unknown}")
+    required = {
+        "eye_center_left",
+        "eye_center_right",
+        "nose_tip",
+        "mouth_corner_left",
+        "mouth_corner_right",
+        "chin",
+    }
+    missing = sorted(required - set(anchor_faces))
+    if missing:
+        raise ValueError(f"Mesh calibration is missing required anatomical anchors: {missing}")
 
     faces = np.asarray(getattr(mesh_data, "faces"), dtype=np.int64)
     uvs = np.asarray(getattr(mesh_data, "uvs"), dtype=np.float64)
     pairs: list[AlignmentPointPair] = []
-    for name, photo_xy in photo_points.items():
-        face_index, barycentric = anchor_faces[name]
+    for name, (face_index, barycentric) in anchor_faces.items():
+        photo_xy = photo_points[name]
         if face_index < 0 or face_index >= len(faces):
             raise ValueError(f"Mesh anchor '{name}' references invalid face {face_index}")
         weights = np.asarray(barycentric, dtype=np.float64)
