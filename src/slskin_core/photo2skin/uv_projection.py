@@ -1,6 +1,8 @@
-"""Photo-to-UV projection calibrated to the Robin Wood SL Head UV layout."""
+"""Photo-to-UV projection using the native Second Life head mesh UVs."""
 
 from __future__ import annotations
+
+from functools import lru_cache
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -10,38 +12,99 @@ from slskin_core.photo2skin.photo_alignment import AlignmentPointPair, warp_phot
 from slskin_core.photo2skin.photo_parser import PhotoViewAngle
 
 
-# Outer contour of the large front-face island in the supplied Robin Wood
-# SL-Avatar-Head-1024 reference. Coordinates use top-left image origin and
-# intentionally exclude the detached ear/neck islands below the face.
-_ROBIN_WOOD_FRONT_FACE_POLYGON = (
-    (0.000, 0.200), (0.045, 0.110), (0.160, 0.020), (0.315, 0.008),
-    (0.685, 0.008), (0.840, 0.020), (0.955, 0.110), (1.000, 0.200),
-    (1.000, 0.450), (0.950, 0.480), (0.840, 0.510), (0.690, 0.540),
-    (0.620, 0.590), (0.380, 0.590), (0.310, 0.540), (0.160, 0.510),
-    (0.050, 0.480), (0.000, 0.450),
-)
+def rasterize_front_uv_island_mask(
+    uvs: np.ndarray,
+    faces: np.ndarray,
+    normals: np.ndarray,
+    target_size: int = 1024,
+    *,
+    front_normal_threshold: float = 0.15,
+) -> np.ndarray:
+    """Rasterize front-facing head triangles from real mesh UVs.
+
+    SLSkin's native SL mesh loader converts Second Life +X-forward normals to
+    viewer +Z-forward normals. Only triangles whose averaged vertex normal
+    faces forward are painted. UV V is bottom-up in the mesh and is flipped
+    here to image-space top-down coordinates.
+    """
+    uv_array = np.asarray(uvs, dtype=np.float64)
+    face_array = np.asarray(faces, dtype=np.int64)
+    normal_array = np.asarray(normals, dtype=np.float64)
+    if uv_array.ndim != 2 or uv_array.shape[1] != 2:
+        raise ValueError("uvs must have shape (N, 2)")
+    if normal_array.ndim != 2 or normal_array.shape[1] != 3:
+        raise ValueError("normals must have shape (N, 3)")
+    if face_array.ndim != 2 or face_array.shape[1] != 3:
+        raise ValueError("faces must have shape (M, 3)")
+    if len(uv_array) != len(normal_array):
+        raise ValueError("UV and normal vertex counts differ")
+    if len(face_array) == 0:
+        raise ValueError("Head mesh contains no triangles")
+    if np.any(face_array < 0) or np.any(face_array >= len(uv_array)):
+        raise ValueError("Face indices exceed UV vertex array")
+
+    scale = 4
+    canvas_size = target_size * scale
+    canvas = Image.new("L", (canvas_size, canvas_size), 0)
+    draw = ImageDraw.Draw(canvas)
+    selected = 0
+
+    for tri in face_array:
+        tri_normals = normal_array[tri]
+        mean_normal = np.mean(tri_normals, axis=0)
+        normal_length = float(np.linalg.norm(mean_normal))
+        if normal_length < 1e-8 or mean_normal[2] / normal_length < front_normal_threshold:
+            continue
+
+        tri_uv = uv_array[tri]
+        if not np.isfinite(tri_uv).all():
+            continue
+        # Reject triangles outside the standard SL texture tile rather than
+        # clamping them into a false edge strip.
+        if np.any(tri_uv < -1e-5) or np.any(tri_uv > 1.00001):
+            continue
+        points = [
+            (
+                int(round(float(u) * (canvas_size - 1))),
+                int(round((1.0 - float(v)) * (canvas_size - 1))),
+            )
+            for u, v in tri_uv
+        ]
+        draw.polygon(points, fill=255)
+        selected += 1
+
+    if selected == 0:
+        raise ValueError("No front-facing UV triangles found in the head mesh")
+
+    mask = canvas.resize((target_size, target_size), Image.Resampling.LANCZOS)
+    # A sub-pixel edge transition hides raster stair-stepping only. The photo
+    # itself stays continuous; no eye/nose/mouth feature regions are blurred.
+    mask = mask.filter(ImageFilter.GaussianBlur(radius=max(0.55, target_size / 1024 * 0.7)))
+    return np.asarray(mask, dtype=np.float32) / 255.0
+
+
+@lru_cache(maxsize=2)
+def _load_native_front_face_mask(target_size: int) -> np.ndarray:
+    """Build and cache the front UV mask from the bundled official SL head."""
+    from slskin_core.assets import SkinUVDomain
+    from slskin_core.mesh.llm_importer import load_native_sl_avatar
+
+    head_mesh = load_native_sl_avatar(domain=SkinUVDomain.HEAD)
+    return rasterize_front_uv_island_mask(
+        head_mesh.uvs,
+        head_mesh.faces,
+        head_mesh.normals,
+        target_size,
+    )
 
 
 def robin_wood_front_face_mask(target_size: int = 1024) -> np.ndarray:
-    """Return an antialiased mask for the large front-face UV island only.
+    """Return the actual native SL head's front-facing UV triangle mask.
 
-    The reference contains wireframe and colored island-edge guides. This mask
-    describes the usable front-face island silhouette, not those guide pixels.
-    Detached ears and neck remain untouched.
+    The Robin Wood template is used as a visual reference, but the bundled
+    avatar_head.llm mesh is authoritative for UV island coverage and boundaries.
     """
-    scale = 4
-    size = target_size * scale
-    points = [
-        (round(x * (size - 1)), round(y * (size - 1)))
-        for x, y in _ROBIN_WOOD_FRONT_FACE_POLYGON
-    ]
-    canvas = Image.new("L", (size, size), 0)
-    ImageDraw.Draw(canvas).polygon(points, fill=255)
-    mask = canvas.resize((target_size, target_size), Image.Resampling.LANCZOS)
-    # Only soften the UV island silhouette by a few output pixels; never blur
-    # internal eyes/nose/mouth because they are part of the same source photo.
-    mask = mask.filter(ImageFilter.GaussianBlur(radius=max(0.6, target_size / 1024 * 0.8)))
-    return np.asarray(mask, dtype=np.float32) / 255.0
+    return _load_native_front_face_mask(int(target_size)).copy()
 
 
 def project_photo_to_uv(
@@ -53,7 +116,7 @@ def project_photo_to_uv(
     target_size: int = 1024,
     custom_pairs: list[AlignmentPointPair] | None = None,
 ) -> tuple[Image.Image, np.ndarray]:
-    """Warp one continuous portrait into the calibrated front-face UV island."""
+    """Warp one continuous portrait into the front-facing native SL head UV triangles."""
     warped_img, warped_mask = warp_photo_to_uv_landmarks(
         photo_rgba, skin_mask, landmarks, target_size=target_size, custom_pairs=custom_pairs
     )
@@ -64,14 +127,8 @@ def project_photo_to_uv(
     elif view_angle == PhotoViewAngle.RIGHT:
         angle_weight = np.exp(-((u_grid - 0.72) ** 2) / (2.0 * 0.18**2))
     else:
-        # A frontal photo must cover the full front-face island. The previous
-        # Gaussian centered at U=.5 incorrectly faded both temples/cheeks.
         angle_weight = np.ones_like(u_grid)
 
     island_mask = robin_wood_front_face_mask(target_size)
-    conf = np.clip(
-        warped_mask * angle_weight * island_mask,
-        0.0,
-        1.0,
-    ).astype(np.float32)
+    conf = np.clip(warped_mask * angle_weight * island_mask, 0.0, 1.0).astype(np.float32)
     return warped_img, conf
