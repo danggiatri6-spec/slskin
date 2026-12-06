@@ -177,7 +177,8 @@ class Photo2SkinWorkspace(QWidget):
             self._session.last_photo2skin_result = result
             if not result.quality.passed:
                 self.status_box.append(
-                    f"[未生成] 照片质量检查未通过：{result.quality.rejection_reason or '低置信度'}。"
+                    "[未生成] 照片质量检查未通过："
+                    f"{result.quality.rejection_reason or '低置信度'}。"
                     "原有底图和图层保持不变。"
                 )
             else:
