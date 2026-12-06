@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+
 import numpy as np
 from PIL import Image
 from pydantic import BaseModel
@@ -16,6 +18,28 @@ class AlignmentPointPair(BaseModel):
     photo_xy: tuple[float, float]
     uv: tuple[float, float]
 
+
+
+
+class MeshUVCalibrationProfile(BaseModel):
+    """Mesh-specific anatomical anchors stored as triangle/barycentric references."""
+
+    mesh_fingerprint: str
+    anchor_faces: dict[str, tuple[int, tuple[float, float, float]]]
+
+
+def mesh_uv_fingerprint(mesh_data: object) -> str:
+    """Return a stable fingerprint for a mesh's UV topology and vertex normals."""
+    digest = hashlib.sha256()
+    for name in ("uvs", "faces", "normals"):
+        if not hasattr(mesh_data, name):
+            raise TypeError(f"Mesh data is missing required buffer: {name}")
+        array = np.ascontiguousarray(np.asarray(getattr(mesh_data, name)))
+        digest.update(name.encode("ascii"))
+        digest.update(str(array.shape).encode("ascii"))
+        digest.update(array.dtype.str.encode("ascii"))
+        digest.update(array.tobytes())
+    return digest.hexdigest()
 
 
 def build_mesh_alignment_pairs(
