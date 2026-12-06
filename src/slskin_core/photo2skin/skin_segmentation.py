@@ -30,6 +30,9 @@ def segment_skin_region(
         down = np.array([-eye_vec[1], eye_vec[0]], dtype=np.float32)
         if down[1] < 0:
             down = -down
+        down_norm = float(np.linalg.norm(down))
+        if down_norm > 1e-8:
+            down = down / down_norm
         face_height = max(float(np.dot(chin - eye_mid, down)), eye_dist * 1.1)
         center = eye_mid + down * (0.15 * face_height)
         radius_x = 1.05 * eye_dist
