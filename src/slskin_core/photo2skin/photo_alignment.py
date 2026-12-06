@@ -1,4 +1,4 @@
-"""Landmark-to-UV affine alignment (never naive full-rect stretch)."""
+"""Non-linear Thin-Plate Spline (TPS) & affine landmark-to-UV facial alignment."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import numpy as np
 from PIL import Image
 from pydantic import BaseModel
 
+from slskin_core.photo2skin.distortion_correction import _bilinear_sample_rgba
 from slskin_core.photo2skin.landmark_detector import FacialLandmarks
 
 
@@ -34,6 +35,171 @@ def _solve_affine_2d(
     return tuple(float(x) for x in params)  # type: ignore[return-value]
 
 
+def _solve_tps_2d(
+    src_pts: np.ndarray, dst_pts: np.ndarray, reg: float = 1e-4
+) -> np.ndarray:
+    """Solve 2D Thin-Plate Spline mapping dst (normalized UV) -> src (normalized photo)."""
+    k = len(dst_pts)
+    diff = dst_pts[:, None, :] - dst_pts[None, :, :]
+    r2 = np.sum(diff * diff, axis=2)
+    k_mat = r2 * np.log(r2 + 1e-12)
+    np.fill_diagonal(k_mat, 0.0)
+    k_mat += reg * np.eye(k, dtype=np.float64)
+
+    p_mat = np.hstack([np.ones((k, 1), dtype=np.float64), dst_pts])
+    l_mat = np.zeros((k + 3, k + 3), dtype=np.float64)
+    l_mat[:k, :k] = k_mat
+    l_mat[:k, k:] = p_mat
+    l_mat[k:, :k] = p_mat.T
+
+    y_mat = np.zeros((k + 3, 2), dtype=np.float64)
+    y_mat[:k] = src_pts
+
+    try:
+        weights = np.linalg.solve(l_mat, y_mat)
+    except np.linalg.LinAlgError:
+        weights, _, _, _ = np.linalg.lstsq(l_mat, y_mat, rcond=None)
+    return weights
+
+
+def _evaluate_tps_grid(
+    weights: np.ndarray, dst_pts: np.ndarray, grid_size: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Evaluate solved TPS weights on a uniform normalized `[0, 1]` grid."""
+    lin = np.linspace(0.0, 1.0, grid_size, dtype=np.float64)
+    gy, gx = np.meshgrid(lin, lin, indexing="ij")
+    pts = np.stack([gx.ravel(), gy.ravel()], axis=1)
+
+    diff = pts[:, None, :] - dst_pts[None, :, :]
+    r2 = np.sum(diff * diff, axis=2)
+    u_mat = r2 * np.log(r2 + 1e-12)
+
+    p_mat = np.hstack([np.ones((len(pts), 1), dtype=np.float64), pts])
+    design = np.hstack([u_mat, p_mat])
+    mapped = design @ weights
+
+    sx_norm = mapped[:, 0].reshape(grid_size, grid_size).astype(np.float32)
+    sy_norm = mapped[:, 1].reshape(grid_size, grid_size).astype(np.float32)
+    return sx_norm, sy_norm
+
+
+def _warp_tps_rgba_and_mask(
+    photo_rgba: Image.Image,
+    skin_mask: np.ndarray,
+    src_pts_norm: np.ndarray,
+    dst_pts_norm: np.ndarray,
+    target_size: int,
+) -> tuple[Image.Image, np.ndarray]:
+    """Warp RGBA photo & mask into target UV space using smooth Thin-Plate Spline sampling."""
+    weights = _solve_tps_2d(src_pts_norm, dst_pts_norm)
+    grid_size = min(128, target_size)
+    sx_coarse, sy_coarse = _evaluate_tps_grid(weights, dst_pts_norm, grid_size)
+
+    if grid_size != target_size:
+        sx_img = Image.fromarray(sx_coarse, mode="F").resize(
+            (target_size, target_size), resample=Image.Resampling.BILINEAR
+        )
+        sy_img = Image.fromarray(sy_coarse, mode="F").resize(
+            (target_size, target_size), resample=Image.Resampling.BILINEAR
+        )
+        sx_norm = np.array(sx_img, dtype=np.float32)
+        sy_norm = np.array(sy_img, dtype=np.float32)
+    else:
+        sx_norm = sx_coarse
+        sy_norm = sy_coarse
+
+    pw, ph = photo_rgba.size
+    photo_arr = np.array(photo_rgba.convert("RGBA"), dtype=np.float32)
+    sx_px = sx_norm * max(float(pw - 1), 1.0)
+    sy_px = sy_norm * max(float(ph - 1), 1.0)
+
+    warped_arr = _bilinear_sample_rgba(photo_arr, sx_px, sy_px)
+    warped_img = Image.fromarray(np.clip(warped_arr, 0, 255).astype(np.uint8), mode="RGBA")
+
+    mh, mw = skin_mask.shape[:2]
+    mx_px = sx_norm * max(float(mw - 1), 1.0)
+    my_px = sy_norm * max(float(mh - 1), 1.0)
+    warped_mask = _bilinear_sample_rgba(skin_mask[..., None].astype(np.float32), mx_px, my_px)[
+        ..., 0
+    ]
+    return warped_img, np.clip(warped_mask, 0.0, 1.0).astype(np.float32)
+
+
+def _build_sl_head_tps_correspondences(
+    landmarks: FacialLandmarks,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Build 21 normalized anatomical control pairs mapping photo -> SL avatar_head.llm UV."""
+    le = np.array(landmarks.left_eye, dtype=np.float64)
+    re = np.array(landmarks.right_eye, dtype=np.float64)
+    nose = np.array(landmarks.nose_tip, dtype=np.float64)
+    ml = np.array(landmarks.mouth_left, dtype=np.float64)
+    mr = np.array(landmarks.mouth_right, dtype=np.float64)
+    chin = np.array(landmarks.chin, dtype=np.float64)
+
+    eye_mid = 0.5 * (le + re)
+    mouth_mid = 0.5 * (ml + mr)
+    ed = max(float(np.hypot(*(re - le))), 0.10)
+    u_vec = (re - le) / ed
+    v_vec = np.array([-u_vec[1], u_vec[0]], dtype=np.float64)
+    fh = max(float(np.dot(chin - eye_mid, v_vec)), 0.15)
+
+    src_pts = np.array(
+        [
+            le - 0.13 * fh * v_vec,  # brow_L
+            re - 0.13 * fh * v_vec,  # brow_R
+            le - 0.16 * ed * u_vec,  # eye_outer_L
+            le,  # eye_center_L
+            le + 0.18 * ed * u_vec,  # eye_inner_L
+            re - 0.18 * ed * u_vec,  # eye_inner_R
+            re,  # eye_center_R
+            re + 0.16 * ed * u_vec,  # eye_outer_R
+            eye_mid + 0.10 * fh * v_vec,  # nose_bridge
+            nose,  # nose_tip
+            nose - 0.18 * ed * u_vec + 0.03 * fh * v_vec,  # nose_wing_L
+            nose + 0.18 * ed * u_vec + 0.03 * fh * v_vec,  # nose_wing_R
+            ml,  # mouth_corner_L
+            mouth_mid - 0.035 * fh * v_vec,  # lip_top
+            mouth_mid + 0.045 * fh * v_vec,  # lip_bot
+            mr,  # mouth_corner_R
+            chin,  # chin
+            eye_mid - 1.35 * ed * u_vec - 0.55 * fh * v_vec,  # outer top-left
+            eye_mid + 1.35 * ed * u_vec - 0.55 * fh * v_vec,  # outer top-right
+            eye_mid - 1.35 * ed * u_vec + 1.25 * fh * v_vec,  # outer bot-left
+            eye_mid + 1.35 * ed * u_vec + 1.25 * fh * v_vec,  # outer bot-right
+        ],
+        dtype=np.float64,
+    )
+
+    # Exact native Second Life avatar_head.llm UV landmark anchors (top-down y_img = 1 - v)
+    dst_pts = np.array(
+        [
+            [0.381, 0.192],  # brow_L
+            [0.619, 0.192],  # brow_R
+            [0.353, 0.221],  # eye_outer_L
+            [0.387, 0.219],  # eye_center_L
+            [0.441, 0.223],  # eye_inner_L
+            [0.559, 0.223],  # eye_inner_R
+            [0.613, 0.219],  # eye_center_R
+            [0.647, 0.221],  # eye_outer_R
+            [0.500, 0.238],  # nose_bridge
+            [0.500, 0.302],  # nose_tip
+            [0.444, 0.312],  # nose_wing_L
+            [0.556, 0.312],  # nose_wing_R
+            [0.437, 0.351],  # mouth_corner_L
+            [0.500, 0.342],  # lip_top
+            [0.500, 0.397],  # lip_bot
+            [0.563, 0.351],  # mouth_corner_R
+            [0.500, 0.491],  # chin
+            [0.140, 0.080],  # outer top-left
+            [0.860, 0.080],  # outer top-right
+            [0.140, 0.560],  # outer bot-left
+            [0.860, 0.560],  # outer bot-right
+        ],
+        dtype=np.float64,
+    )
+    return src_pts, dst_pts
+
+
 def warp_photo_to_uv_landmarks(
     photo_rgba: Image.Image,
     skin_mask: np.ndarray,
@@ -41,50 +207,35 @@ def warp_photo_to_uv_landmarks(
     target_size: int = 1024,
     custom_pairs: list[AlignmentPointPair] | None = None,
 ) -> tuple[Image.Image, np.ndarray]:
-    """Warp photo & skin confidence mask into target UV space using facial landmark alignment."""
-    pw, ph = photo_rgba.size
+    """Warp photo & feature mask into SL UV space via non-linear TPS (or affine fallback)."""
     if custom_pairs and len(custom_pairs) >= 3:
+        if len(custom_pairs) >= 6:
+            src_norm = np.array([p.photo_xy for p in custom_pairs], dtype=np.float64)
+            dst_norm = np.array([[p.uv[0], 1.0 - p.uv[1]] for p in custom_pairs], dtype=np.float64)
+            return _warp_tps_rgba_and_mask(photo_rgba, skin_mask, src_norm, dst_norm, target_size)
+
+        pw, ph = photo_rgba.size
         src_pts = np.array([[p.photo_xy[0] * pw, p.photo_xy[1] * ph] for p in custom_pairs])
         dst_pts = np.array(
             [[p.uv[0] * target_size, (1.0 - p.uv[1]) * target_size] for p in custom_pairs]
         )
-    else:
-        src_pts = np.array(
-            [
-                [landmarks.left_eye[0] * pw, landmarks.left_eye[1] * ph],
-                [landmarks.right_eye[0] * pw, landmarks.right_eye[1] * ph],
-                [landmarks.nose_tip[0] * pw, landmarks.nose_tip[1] * ph],
-                [landmarks.mouth_left[0] * pw, landmarks.mouth_left[1] * ph],
-                [landmarks.mouth_right[0] * pw, landmarks.mouth_right[1] * ph],
-                [landmarks.chin[0] * pw, landmarks.chin[1] * ph],
-            ],
-            dtype=np.float64,
+        coeffs = _solve_affine_2d(src_pts, dst_pts)
+        warped_img = photo_rgba.transform(
+            (target_size, target_size),
+            Image.Transform.AFFINE,
+            coeffs,
+            resample=Image.Resampling.BILINEAR,
         )
-        # Exact native Second Life avatar_head.llm UV landmark anchors (top-down y_img = 1 - v)
-        dst_pts = np.array(
-            [
-                [0.364 * target_size, 0.222 * target_size],
-                [0.636 * target_size, 0.222 * target_size],
-                [0.500 * target_size, 0.320 * target_size],
-                [0.425 * target_size, 0.403 * target_size],
-                [0.575 * target_size, 0.403 * target_size],
-                [0.500 * target_size, 0.491 * target_size],
-            ],
-            dtype=np.float64,
+        mask_img = Image.fromarray(
+            np.clip(skin_mask * 255.0, 0, 255).astype(np.uint8), mode="L"
         )
+        warped_mask = mask_img.transform(
+            (target_size, target_size),
+            Image.Transform.AFFINE,
+            coeffs,
+            resample=Image.Resampling.BILINEAR,
+        )
+        return warped_img, np.array(warped_mask, dtype=np.float32) / 255.0
 
-    coeffs = _solve_affine_2d(src_pts, dst_pts)
-    warped_img = photo_rgba.transform(
-        (target_size, target_size),
-        Image.Transform.AFFINE,
-        coeffs,
-        resample=Image.Resampling.BILINEAR,
-    )
-    mask_img = Image.fromarray(np.clip(skin_mask * 255.0, 0, 255).astype(np.uint8), mode="L")
-    warped_mask = mask_img.transform(
-        (target_size, target_size),
-        Image.Transform.AFFINE,
-        coeffs,
-        resample=Image.Resampling.BILINEAR,
-    )
-    return warped_img, np.array(warped_mask, dtype=np.float32) / 255.0
+    src_norm, dst_norm = _build_sl_head_tps_correspondences(landmarks)
+    return _warp_tps_rgba_and_mask(photo_rgba, skin_mask, src_norm, dst_norm, target_size)

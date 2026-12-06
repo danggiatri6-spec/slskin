@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from abc import ABC, abstractmethod
 
 import numpy as np
@@ -53,7 +54,7 @@ class HeuristicLandmarkDetector(LandmarkDetector):
             return fallback
         det_x = (ix0 + float(np.mean(dxs))) / w
         det_y = (iy0 + float(np.mean(dys))) / h
-        return (0.7 * det_x + 0.3 * fallback[0], 0.7 * det_y + 0.3 * fallback[1])
+        return (0.85 * det_x + 0.15 * fallback[0], 0.85 * det_y + 0.15 * fallback[1])
 
     def detect(self, image: Image.Image, face: FaceDetectionResult) -> FacialLandmarks:
         x0, y0, x1, y1 = face.bbox_norm
@@ -91,16 +92,24 @@ class HeuristicLandmarkDetector(LandmarkDetector):
                 mouth_y = 0.7 * det_my + 0.3 * prop_mouth_y
 
         eye_y = 0.5 * (left_eye[1] + right_eye[1])
-        nose_y = 0.5 * (eye_y + mouth_y)
         cx = 0.5 * (left_eye[0] + right_eye[0])
-        mouth_half_w = 0.42 * max(right_eye[0] - left_eye[0], 0.12)
+        dx_e = right_eye[0] - left_eye[0]
+        dy_e = right_eye[1] - left_eye[1]
+        ed = max(math.hypot(dx_e, dy_e), 0.10)
+        ux, uy = dx_e / ed, dy_e / ed
+        vx, vy = -uy, ux
+        mouth_dist = max(mouth_y - eye_y, 0.08)
+        nose_dist = 0.5 * mouth_dist
+        chin_dist = max((y0 + 0.93 * bh) - eye_y, mouth_dist + 0.04)
+        mouth_half_w = 0.42 * max(ed, 0.12)
+        m_cx, m_cy = cx + mouth_dist * vx, eye_y + mouth_dist * vy
 
         return FacialLandmarks(
             left_eye=left_eye,
             right_eye=right_eye,
-            nose_tip=(cx, nose_y),
-            mouth_left=(cx - mouth_half_w, mouth_y),
-            mouth_right=(cx + mouth_half_w, mouth_y),
-            chin=(cx, y0 + 0.93 * bh),
+            nose_tip=(cx + nose_dist * vx, eye_y + nose_dist * vy),
+            mouth_left=(m_cx - mouth_half_w * ux, m_cy - mouth_half_w * uy),
+            mouth_right=(m_cx + mouth_half_w * ux, m_cy + mouth_half_w * uy),
+            chin=(cx + chin_dist * vx, eye_y + chin_dist * vy),
             backend_name="heuristic-eye-lip-refined",
         )

@@ -599,26 +599,35 @@ class CreatorWorkspace(QWidget):
         )
 
     def _on_export_sl_texture(self, opts: dict) -> None:
-        domain = self._session.texture_doc.active_domain
-        img = self._session.get_preview_texture(domain)
-        prof = TextureExportProfile(
-            texture_region=domain.value,
-            resolution=int(opts["resolution"]),
-            format=str(opts["format"]),
-            color_mode=str(opts["color_mode"]),
-            padding_px=int(opts["padding_px"]),
-        )
-        out_path, manifest = export_sl_texture(
-            img,
-            opts["output_dir"],
-            prof,
-            project_id=self._session.state.project_id,
-            mesh_profile_id=self._session.active_mesh.profile.profile_id,
-            source_revision=self._session.state.revision_id,
-        )
-        self.sl_export_panel.export_log.append(
-            f"[贴图导出成功] {out_path.name} | SHA256={manifest.sha256[:12]}..."
-        )
+        domain_sel = str(opts.get("domain", "active"))
+        if domain_sel == "all":
+            targets = [SkinUVDomain.HEAD, SkinUVDomain.UPPER_BODY, SkinUVDomain.LOWER_BODY]
+        elif domain_sel == "active":
+            targets = [self._session.texture_doc.active_domain]
+        else:
+            targets = [SkinUVDomain(domain_sel)]
+
+        for domain in targets:
+            img = self._session.get_preview_texture(domain)
+            prof = TextureExportProfile(
+                texture_region=domain.value,
+                resolution=int(opts["resolution"]),
+                format=str(opts["format"]),
+                color_mode=str(opts["color_mode"]),
+                padding_px=int(opts["padding_px"]),
+            )
+            out_path, manifest = export_sl_texture(
+                img,
+                opts["output_dir"],
+                prof,
+                project_id=self._session.state.project_id,
+                mesh_profile_id=self._session.active_mesh.profile.profile_id,
+                source_revision=self._session.state.revision_id,
+            )
+            self.sl_export_panel.export_log.append(
+                f"[贴图导出成功] {out_path.name} ({domain.value}) | "
+                f"SHA256={manifest.sha256[:12]}..."
+            )
 
     def _on_export_bento_dae(self, out_path: str) -> None:
         pos, norms = self._session.morph_engine.compute_positions_and_normals()

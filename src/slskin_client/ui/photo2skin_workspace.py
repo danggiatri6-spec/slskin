@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -84,6 +86,15 @@ class Photo2SkinWorkspace(QWidget):
         action_row.addWidget(self.convert_btn)
         action_row.addWidget(self.accept_btn)
         left_layout.addLayout(action_row)
+
+        export_row = QHBoxLayout()
+        self.export_tex_btn = QPushButton("导出合成贴图 (PNG/TGA)")
+        self.export_all_btn = QPushButton("导出全部三域 (Head/Upper/Lower)")
+        self.export_tex_btn.clicked.connect(self._on_export_texture)
+        self.export_all_btn.clicked.connect(self._on_export_all_textures)
+        export_row.addWidget(self.export_tex_btn)
+        export_row.addWidget(self.export_all_btn)
+        left_layout.addLayout(export_row)
 
         left_layout.addWidget(QLabel("<b>头部 / 上半身 / 下半身资产预览</b>"))
         preview_row = QHBoxLayout()
@@ -191,7 +202,8 @@ class Photo2SkinWorkspace(QWidget):
                 layer.layer_id, np.array(result.texture_rgba, dtype=np.uint8)
             )
             self.status_box.append(
-                f"[完成] 域={target_domain.value}, 覆盖率={result.quality.coverage_ratio:.2%}, "
+                f"[完成] 域={target_domain.value}, 畸变矫正={result.quality.distortion_corrected}, "
+                f"对齐={result.quality.warp_mode}, 覆盖率={result.quality.coverage_ratio:.2%}, "
                 f"平均亮度={result.quality.mean_luminance}, 接缝={len(seams)}"
             )
         else:
@@ -203,6 +215,55 @@ class Photo2SkinWorkspace(QWidget):
 
     def _on_accept_to_creator(self) -> None:
         self.open_in_creator_requested.emit()
+
+    def export_composited_texture(
+        self, output_path: str | Path, domain: SkinUVDomain | None = None
+    ) -> Path:
+        """Export the composited RGBA UV texture for the target domain to PNG or TGA."""
+        target = domain or SkinUVDomain(str(self.domain_combo.currentData() or "head"))
+        out = Path(output_path)
+        if not out.suffix:
+            out = out.with_suffix(".png")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        img = self._session.get_preview_texture(target).convert("RGBA")
+        fmt = "TGA" if out.suffix.lower() == ".tga" else "PNG"
+        img.save(out, format=fmt)
+        return out
+
+    def export_composited_all(
+        self, output_dir: str | Path, fmt: str = "PNG"
+    ) -> dict[SkinUVDomain, Path]:
+        """Export all 3 composited SL skin domains (head/upper/lower) to `output_dir`."""
+        out_root = Path(output_dir)
+        out_root.mkdir(parents=True, exist_ok=True)
+        ext = "tga" if fmt.strip().upper() == "TGA" else "png"
+        paths: dict[SkinUVDomain, Path] = {}
+        for dom in (SkinUVDomain.HEAD, SkinUVDomain.UPPER_BODY, SkinUVDomain.LOWER_BODY):
+            paths[dom] = self.export_composited_texture(out_root / f"sl_{dom.value}.{ext}", dom)
+        return paths
+
+    def _on_export_texture(self) -> None:
+        dom_str = str(self.domain_combo.currentData() or "head")
+        out_path, selected_filter = QFileDialog.getSaveFileName(
+            self,
+            "导出合成 UV 皮肤贴图",
+            f"sl_{dom_str}.png",
+            "PNG Texture (*.png);;TGA Texture (*.tga)",
+        )
+        if not out_path:
+            return
+        if "TGA" in selected_filter and not out_path.lower().endswith(".tga"):
+            out_path = str(Path(out_path).with_suffix(".tga"))
+        saved = self.export_composited_texture(out_path)
+        self.status_box.append(f"[导出成功] 已导出合成贴图: {saved}")
+
+    def _on_export_all_textures(self) -> None:
+        out_dir = QFileDialog.getExistingDirectory(self, "选择全部三域贴图导出目录")
+        if not out_dir:
+            return
+        paths = self.export_composited_all(out_dir)
+        summary = ", ".join(p.name for p in paths.values())
+        self.status_box.append(f"[导出成功] 已导出三域合成贴图至 {out_dir}: {summary}")
 
     def refresh_from_session(self) -> None:
         for lbl, domain in (

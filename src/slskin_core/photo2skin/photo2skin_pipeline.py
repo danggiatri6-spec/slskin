@@ -8,6 +8,7 @@ import numpy as np
 from PIL import Image
 
 from slskin_core.photo2skin.color_matcher import match_lab_skin_tone
+from slskin_core.photo2skin.distortion_correction import correct_face_photo_distortion
 from slskin_core.photo2skin.face_detector import FaceDetector, HeuristicFaceDetector
 from slskin_core.photo2skin.landmark_detector import (
     FacialLandmarks,
@@ -88,12 +89,13 @@ class Photo2SkinPipeline:
                 if custom_landmarks and idx in custom_landmarks
                 else self.landmark_detector.detect(img, face)
             )
-            detected_landmarks.append(lm)
-            skin_mask = segment_skin_region(img, face, lm)
+            rect_img, rect_face, rect_lm, _ = correct_face_photo_distortion(img, face, lm)
+            detected_landmarks.append(rect_lm)
+            skin_mask = segment_skin_region(rect_img, rect_face, rect_lm)
             warped_img, conf = project_photo_to_uv(
-                img,
+                rect_img,
                 skin_mask,
-                lm,
+                rect_lm,
                 view_angle=meta.view_angle,
                 target_size=target_size,
                 custom_pairs=custom_pairs,
@@ -127,6 +129,8 @@ class Photo2SkinPipeline:
             extreme_pose_detected=extreme_pose,
             multi_view_conflict_delta=conflict_delta,
             seam_before_after_diff=seam_diff,
+            distortion_corrected=True,
+            warp_mode="tps_nonlinear" if (not custom_pairs or len(custom_pairs) >= 6) else "affine",
         )
         return Photo2SkinResult(
             texture_rgba=repaired,

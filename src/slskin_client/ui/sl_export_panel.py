@@ -38,6 +38,16 @@ class SLExportPanel(QWidget):
 
         # Texture export controls
         layout.addWidget(QLabel("<b>SL 皮肤贴图导出</b>"))
+        dom_row = QHBoxLayout()
+        dom_row.addWidget(QLabel("导出区域:"))
+        self.domain_combo = QComboBox()
+        self.domain_combo.addItem("当前激活域", "active")
+        self.domain_combo.addItem("Head (头部)", "head")
+        self.domain_combo.addItem("Upper Body (上半身)", "upper_body")
+        self.domain_combo.addItem("Lower Body (下半身)", "lower_body")
+        self.domain_combo.addItem("全部三域 (All)", "all")
+        dom_row.addWidget(self.domain_combo)
+        layout.addLayout(dom_row)
         row1 = QHBoxLayout()
         self.fmt_combo = QComboBox()
         self.fmt_combo.addItems(["PNG", "TGA"])
@@ -91,6 +101,7 @@ class SLExportPanel(QWidget):
         self.export_texture_requested.emit(
             {
                 "output_dir": out_dir,
+                "domain": str(self.domain_combo.currentData() or "active"),
                 "format": self.fmt_combo.currentText(),
                 "resolution": int(self.res_combo.currentData()),
                 "color_mode": self.mode_combo.currentText(),

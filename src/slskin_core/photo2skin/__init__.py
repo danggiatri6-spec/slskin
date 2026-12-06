@@ -1,6 +1,10 @@
 """Photo2Skin conversion engine: parsing, landmarks, skin mask, UV projection, Lab, seams."""
 
 from slskin_core.photo2skin.color_matcher import lab_to_rgb, match_lab_skin_tone, rgb_to_lab
+from slskin_core.photo2skin.distortion_correction import (
+    DistortionCorrectionReport,
+    correct_face_photo_distortion,
+)
 from slskin_core.photo2skin.face_detector import (
     FaceDetectionResult,
     FaceDetector,
@@ -25,6 +29,7 @@ from slskin_core.photo2skin.uv_projection import project_photo_to_uv
 
 __all__ = [
     "AlignmentPointPair",
+    "DistortionCorrectionReport",
     "FaceDetectionResult",
     "FaceDetector",
     "FacialLandmarks",
@@ -36,6 +41,7 @@ __all__ = [
     "Photo2SkinResult",
     "PhotoInput",
     "PhotoViewAngle",
+    "correct_face_photo_distortion",
     "evaluate_photo2skin_quality",
     "fuse_multi_view_uv",
     "lab_to_rgb",

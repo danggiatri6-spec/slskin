@@ -317,28 +317,131 @@ def test_m7_2_photo2skin_preserves_upper_lower_and_aligns_sl_head_uv(tmp_path: P
     assert tuple(int(c) for c in upper_px) == base_colors[SkinUVDomain.UPPER_BODY]
     assert tuple(int(c) for c in lower_px) == base_colors[SkinUVDomain.LOWER_BODY]
 
-    # Head UV layout checks (eyes ~ y=0.222, lips ~ y=0.403, ears/neck y > 0.65)
+    # Head UV layout checks (eyes ~ y=0.219, lips ~ y=0.34-0.40, ears/neck y > 0.65)
     head_arr = np.array(win.session.get_preview_texture(SkinUVDomain.HEAD))
     h, w, _ = head_arr.shape
 
-    # Ears and non-face corners remain untouched base texture color
+    # Ears, outer cheeks, and non-face corners remain untouched base texture color
     ear_px = head_arr[int(0.70 * h), int(0.12 * w)]
+    outer_cheek_px = head_arr[int(0.32 * h), int(0.22 * w)]
     corner_px = head_arr[int(0.94 * h), int(0.50 * w)]
     assert tuple(int(c) for c in ear_px) == base_colors[SkinUVDomain.HEAD]
+    assert tuple(int(c) for c in outer_cheek_px) == base_colors[SkinUVDomain.HEAD]
     assert tuple(int(c) for c in corner_px) == base_colors[SkinUVDomain.HEAD]
 
-    # Cheek skin stays bright while eye patch around u=0.364, y=0.222 retains dark contrast
-    cheek_patch = head_arr[int(0.30 * h) : int(0.34 * h), int(0.28 * w) : int(0.34 * w), :3]
-    eye_patch = head_arr[int(0.18 * h) : int(0.26 * h), int(0.32 * w) : int(0.41 * w), :3]
+    # Eye patch around u=0.387, y=0.219 retains dark contrast over cheek base color
+    cheek_patch = head_arr[int(0.30 * h) : int(0.34 * h), int(0.20 * w) : int(0.26 * w), :3]
+    eye_patch = head_arr[int(0.18 * h) : int(0.26 * h), int(0.33 * w) : int(0.43 * w), :3]
     assert float(eye_patch.min()) < float(cheek_patch.mean()) - 45.0
 
-    # Lip patch around u=0.50, y=0.403 retains warmer red tint than cheek
-    lip_patch = head_arr[int(0.37 * h) : int(0.44 * h), int(0.44 * w) : int(0.56 * w), :3].astype(
+    # Lip patch around u=0.50, y=0.34-0.41 retains warmer red tint than outer cheek
+    lip_patch = head_arr[int(0.33 * h) : int(0.42 * h), int(0.44 * w) : int(0.56 * w), :3].astype(
         np.float32
     )
     cheek_f = cheek_patch.astype(np.float32)
     lip_redness = float((lip_patch[..., 0] - lip_patch[..., 1]).max())
     cheek_redness = float((cheek_f[..., 0] - cheek_f[..., 1]).mean())
     assert lip_redness > cheek_redness + 15.0
+
+    win.close()
+
+
+def test_m7_2_photo2skin_distortion_tight_crop_nonlinear_tps_and_export(tmp_path: Path) -> None:
+    import math
+
+    from PIL import ImageDraw
+
+    from slskin_core.assets import SkinUVDomain
+    from slskin_core.photo2skin.distortion_correction import correct_face_photo_distortion
+    from slskin_core.photo2skin.face_detector import FaceDetectionResult
+    from slskin_core.photo2skin.landmark_detector import FacialLandmarks
+
+    # 1. Verify geometric roll + barrel undistortion on a 12-degree tilted face
+    upright = Image.new("RGB", (512, 512), (20, 22, 28))
+    dr = ImageDraw.Draw(upright)
+    dr.ellipse((136, 96, 376, 416), fill=(215, 165, 138))
+    dr.rectangle((176, 184, 226, 196), fill=(38, 26, 22))
+    dr.rectangle((286, 184, 336, 196), fill=(38, 26, 22))
+    dr.ellipse((182, 206, 222, 226), fill=(32, 22, 20))
+    dr.ellipse((290, 206, 330, 226), fill=(32, 22, 20))
+    dr.rectangle((248, 232, 264, 286), fill=(182, 132, 108))
+    dr.ellipse((218, 322, 294, 346), fill=(168, 58, 62))
+    tilted = upright.rotate(-12.0, resample=Image.Resampling.BILINEAR, fillcolor=(20, 22, 28))
+
+    ang = math.radians(12.0)
+
+    def _rot(px: float, py: float) -> tuple[float, float]:
+        dx, dy = px - 0.5, py - 0.5
+        return (
+            0.5 + dx * math.cos(ang) - dy * math.sin(ang),
+            0.5 + dx * math.sin(ang) + dy * math.cos(ang),
+        )
+
+    tilted_lm = FacialLandmarks(
+        left_eye=_rot(202 / 512, 216 / 512),
+        right_eye=_rot(310 / 512, 216 / 512),
+        nose_tip=_rot(256 / 512, 272 / 512),
+        mouth_left=_rot(226 / 512, 334 / 512),
+        mouth_right=_rot(286 / 512, 334 / 512),
+        chin=_rot(256 / 512, 400 / 512),
+    )
+    tilted_face = FaceDetectionResult(detected=True, bbox_norm=(0.24, 0.17, 0.76, 0.83))
+    _, _, rect_lm, rep = correct_face_photo_distortion(tilted, tilted_face, tilted_lm)
+    assert rep.applied is True
+    assert rep.radial_k1 < 0.0
+    assert abs(rep.roll_deg) > 8.0
+    assert abs(rect_lm.right_eye[1] - rect_lm.left_eye[1]) < 0.008
+
+    # 2. Full UI Photo2Skin pipeline with tilted photo + TPS warp + tight crop + export
+    _ = QApplication.instance() or QApplication(sys.argv[:1])
+    win = MainWindow()
+    ws = win.creator_ws
+    p2s = win.photo2skin_ws
+
+    base_colors = {
+        SkinUVDomain.HEAD: (224, 178, 154, 255),
+        SkinUVDomain.UPPER_BODY: (172, 128, 108, 255),
+        SkinUVDomain.LOWER_BODY: (132, 98, 84, 255),
+    }
+    for dom, rgba in base_colors.items():
+        bp = tmp_path / f"b_{dom.value}.png"
+        Image.new("RGBA", (256, 256), rgba).save(bp)
+        ws.import_skin_texture(str(bp), domain=dom)
+
+    tilted_path = tmp_path / "tilted_portrait.png"
+    tilted.save(tilted_path)
+    p2s.add_photo_file(str(tilted_path))
+    p2s._on_prepare_project()
+
+    res = win.session.last_photo2skin_result
+    assert res is not None
+    assert res.quality.passed is True
+    assert res.quality.distortion_corrected is True
+    assert res.quality.warp_mode == "tps_nonlinear"
+    assert 0.03 < res.quality.coverage_ratio < 0.16
+
+    head_arr = np.array(win.session.get_preview_texture(SkinUVDomain.HEAD))
+    h, w, _ = head_arr.shape
+    assert tuple(int(c) for c in head_arr[int(0.32 * h), int(0.22 * w)]) == base_colors[
+        SkinUVDomain.HEAD
+    ]
+
+    # 3. Export single composited PNG/TGA & export all 3 domains
+    out_png = p2s.export_composited_texture(tmp_path / "out_head.png", SkinUVDomain.HEAD)
+    out_tga = p2s.export_composited_texture(tmp_path / "out_head.tga", SkinUVDomain.HEAD)
+    assert out_png.exists() and out_png.stat().st_size > 1000
+    assert out_tga.exists() and out_tga.stat().st_size > 1000
+    assert np.array_equal(np.array(Image.open(out_png).convert("RGBA")), head_arr)
+
+    all_paths = p2s.export_composited_all(tmp_path / "all_domains")
+    assert set(all_paths.keys()) == {
+        SkinUVDomain.HEAD,
+        SkinUVDomain.UPPER_BODY,
+        SkinUVDomain.LOWER_BODY,
+    }
+    for dom, p_out in all_paths.items():
+        assert p_out.exists() and p_out.stat().st_size > 500
+        expected = np.array(win.session.get_preview_texture(dom).convert("RGBA"))
+        assert np.array_equal(np.array(Image.open(p_out).convert("RGBA")), expected)
 
     win.close()
