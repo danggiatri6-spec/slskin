@@ -172,6 +172,23 @@ class UVCalibrationWidget(QWidget):
         layout.addWidget(self.overlap_label)
         self.refresh_ui()
 
+    def bind_mesh(self, mesh, domain_name: str | None = None) -> None:
+        """Bind an active SLMeshData (e.g. native SL .llm) and render its UV wireframe."""
+        self._mesh_profile = mesh.profile
+        faces = mesh.faces
+        if domain_name and getattr(mesh, "domain_face_ranges", None):
+            rng = mesh.domain_face_ranges.get(domain_name)
+            if rng is not None:
+                faces = mesh.faces[rng[0] : rng[1]]
+        self.wireframe_canvas.set_mesh_uvs(mesh.uvs, faces)
+        kind = "程序化测试网格" if mesh.profile.is_procedural_proxy else "SL 原生网格"
+        self.mesh_status_label.setText(
+            f"{kind}: {mesh.profile.name} "
+            f"({mesh.profile.source_format.upper()}, "
+            f"{len(mesh.positions)} 顶点, {len(faces)} 面)"
+        )
+        self.refresh_ui()
+
     @property
     def active_profile(self) -> UVRegionProfile:
         return self._profiles[self._active_profile_key]

@@ -225,6 +225,9 @@ class CreatorWorkspace(QWidget):
         self._setup_shortcuts()
         self.texture_editor.update_brush_preview(self._session.active_preset)
         self._sync_3d_morphs()
+        self.uv_cal_panel.bind_mesh(
+            self._session.active_mesh, self._session.texture_doc.active_domain.value
+        )
 
         self.refresh_from_session()
 
@@ -526,6 +529,7 @@ class CreatorWorkspace(QWidget):
             return
         mesh = self._session.set_builtin_avatar(gender)
         self.sl_export_panel.inspect_mesh(mesh)
+        self.uv_cal_panel.bind_mesh(mesh, self._session.texture_doc.active_domain.value)
         self._sync_3d_morphs()
 
     def _on_3d_region_changed(self) -> None:
@@ -535,6 +539,7 @@ class CreatorWorkspace(QWidget):
 
     def _on_uv_domain_changed(self, domain: SkinUVDomain) -> None:
         self._session.texture_doc.active_domain = domain
+        self.uv_cal_panel.bind_mesh(self._session.active_mesh, domain.value)
         self._refresh_composited_textures()
 
     def _on_paint_tool_selected(self, tool: BrushToolType) -> None:
