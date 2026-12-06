@@ -106,7 +106,13 @@ class Photo2SkinWorkspace(QWidget):
         right_layout.addWidget(QLabel("<b>3D 预览区域</b>"))
         self.viewport = Viewport3D(self)
         mesh = self._session.active_mesh
-        self.viewport.set_mesh_geometry(mesh.positions, mesh.normals, mesh.uvs, mesh.faces)
+        self.viewport.set_mesh_geometry(
+            mesh.positions,
+            mesh.normals,
+            mesh.uvs,
+            mesh.faces,
+            domain_face_ranges=mesh.domain_face_ranges,
+        )
         right_layout.addWidget(self.viewport, stretch=1)
         root.addWidget(right, stretch=3)
 
@@ -155,7 +161,9 @@ class Photo2SkinWorkspace(QWidget):
         if self._session.photo_inputs:
             mesh = self._session.active_mesh
             seams = UVIslandDetector.detect_seams(mesh.positions, mesh.uvs, mesh.faces)
-            base_img = self._session.get_base_texture(SkinUVDomain.HEAD)
+            dom_str = str(self.domain_combo.currentData() or "head")
+            target_domain = SkinUVDomain(dom_str)
+            base_img = self._session.get_base_texture(target_domain)
             result = self._session.photo2skin_pipeline.run(
                 self._session.photo_inputs,
                 base_img,
@@ -164,7 +172,7 @@ class Photo2SkinWorkspace(QWidget):
             )
             self._session.last_photo2skin_result = result
             layer = self._session.texture_doc.add_paint_layer(
-                "Photo2Skin Result", uv_domain=SkinUVDomain.HEAD
+                "Photo2Skin Result", uv_domain=target_domain
             )
             self._session.paint_engine.set_layer_buffer(
                 layer.layer_id, np.array(result.texture_rgba, dtype=np.uint8)
@@ -197,3 +205,9 @@ class Photo2SkinWorkspace(QWidget):
             )
             lbl.setPixmap(pix)
         self.viewport.set_texture_image(self._session.get_preview_texture(SkinUVDomain.HEAD))
+        self.viewport.set_domain_textures(
+            {
+                d.value: self._session.get_preview_texture(d)
+                for d in (SkinUVDomain.HEAD, SkinUVDomain.UPPER_BODY, SkinUVDomain.LOWER_BODY)
+            }
+        )
