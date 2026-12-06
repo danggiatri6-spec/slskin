@@ -22,6 +22,7 @@ from slskin_client.ui.texture_editor import pil_to_pixmap
 from slskin_client.ui.viewport3d import Viewport3D
 from slskin_core.assets import SkinUVDomain, TextureResolution
 from slskin_core.photo2skin.photo_parser import PhotoViewAngle, load_photo_input
+from slskin_core.photo2skin.photo2skin_pipeline import Photo2SkinPipeline
 from slskin_core.uv import UVIslandDetector
 
 
@@ -190,7 +191,19 @@ class Photo2SkinWorkspace(QWidget):
                     f"[提示] 当前没有导入 {target_domain.value} 域照片，请先选择对应目标域再导入。"
                 )
                 return
-            result = self._session.photo2skin_pipeline.run(
+            detector_pipeline = self._session.photo2skin_pipeline
+            calibration = (
+                self._session.head_mesh_calibration_profile
+                if target_domain == SkinUVDomain.HEAD
+                else None
+            )
+            pipeline = Photo2SkinPipeline(
+                face_detector=detector_pipeline.face_detector,
+                landmark_detector=detector_pipeline.landmark_detector,
+                head_mesh=mesh if calibration is not None else None,
+                mesh_calibration=calibration,
+            )
+            result = pipeline.run(
                 domain_photos,
                 base_img,
                 target_size=res_int,
