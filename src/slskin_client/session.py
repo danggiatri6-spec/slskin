@@ -139,17 +139,27 @@ class ProjectSession:
         name: str = "Photo2Skin Project",
         resolution: TextureResolution = TextureResolution.RES_1024,
     ) -> AppearanceState:
-        state = create_default_appearance_state(project_name=name, workflow_origin="photo2skin")
-        state.skin.resolution = resolution
-        if isinstance(state.texture_doc, TextureDocument):
-            state.texture_doc.resolution = resolution
-        self.history = HistoryDAG(state)
+        """Prepare the existing project for Photo2Skin without discarding user assets.
+
+        Photo conversion is a workflow within the shared Creator session, not a
+        destructive project reset. Preserve the document, paint layers, buffers,
+        history, and imported Head/Upper/Lower base textures.
+        """
         res = int(resolution.value)
-        self.paint_engine = PaintEngine(width=res, height=res)
-        self._rebuild_base_textures(res)
-        self.active_paint_layer_id = (
-            self.texture_doc.paint_layers[0].layer_id if self.texture_doc.paint_layers else None
-        )
+        if self.texture_doc.resolution != resolution:
+            self.paint_engine.resize(res, res)
+            self.texture_doc.resolution = resolution
+            self._base_textures = {
+                domain: image.resize((res, res), Image.Resampling.BILINEAR).convert("RGBA")
+                for domain, image in self._base_textures.items()
+            }
+        self.state.skin.resolution = resolution
+        if not self.texture_doc.paint_layers:
+            self.active_paint_layer_id = None
+        elif self.active_paint_layer_id not in {
+            layer.layer_id for layer in self.texture_doc.paint_layers
+        }:
+            self.active_paint_layer_id = self.texture_doc.paint_layers[0].layer_id
         return self.state
 
     def save_to_dir(self, project_dir: str | Path) -> Path:
