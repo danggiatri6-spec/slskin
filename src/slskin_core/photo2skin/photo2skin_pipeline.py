@@ -9,11 +9,11 @@ from PIL import Image
 
 from slskin_core.photo2skin.color_matcher import match_lab_skin_tone
 from slskin_core.photo2skin.distortion_correction import correct_face_photo_distortion
+from slskin_core.photo2skin.face_detector import FaceDetector, HeuristicFaceDetector
 from slskin_core.photo2skin.feature_extraction import (
     build_photo_feature_masks,
     project_feature_masks_to_uv,
 )
-from slskin_core.photo2skin.face_detector import FaceDetector, HeuristicFaceDetector
 from slskin_core.photo2skin.landmark_detector import (
     FacialLandmarks,
     HeuristicLandmarkDetector,
