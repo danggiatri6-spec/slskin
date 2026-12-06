@@ -214,11 +214,14 @@ class Photo2SkinWorkspace(QWidget):
                     mesh_calibration=calibration,
                 )
                 result = pipeline.run(
-                domain_photos,
-                base_img,
-                target_size=res_int,
-                seams=seams,
-            )
+                    domain_photos,
+                    base_img,
+                    target_size=res_int,
+                    seams=seams,
+                )
+            except ValueError as exc:
+                self.status_box.append(f"[校准错误] {exc}")
+                return
             self._session.last_photo2skin_result = result
             doc = self._session.texture_doc
 
