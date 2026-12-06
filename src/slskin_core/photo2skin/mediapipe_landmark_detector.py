@@ -61,7 +61,7 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
     def __init__(self, *, min_detection_confidence: float = 0.5) -> None:
         self.min_detection_confidence = min_detection_confidence
         self._landmarker = None
-        self._cached_image_id: int | None = None
+        self._cached_image: Image.Image | None = None
         self._cached_landmarks: FacialLandmarks | None = None
         self._cached_face: FaceDetectionResult | None = None
 
@@ -163,7 +163,7 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
         """Run ML face detection and cache landmarks for the following pipeline stage."""
         result = self._run_inference(image)
         if not result.face_landmarks:
-            self._cached_image_id = id(image)
+            self._cached_image = image
             self._cached_landmarks = None
             face = FaceDetectionResult(
                 detected=False,
@@ -190,7 +190,6 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
             detected=True,
             bbox_norm=bbox,
             face_count=len(result.face_landmarks),
-            quality_score=0.95,
             backend_type="MEDIAPIPE_TASKS",
             backend_name="mediapipe-tasks-face-landmarker",
             capability_notice="Face box and landmarks detected by MediaPipe Tasks.",
@@ -202,7 +201,7 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
 
     def detect(self, image: Image.Image, face: FaceDetectionResult) -> FacialLandmarks:
         """Return cached ML landmarks from face detection or run inference if needed."""
-        if self._cached_image_id == id(image) and self._cached_landmarks is not None:
+        if self._cached_image is image and self._cached_landmarks is not None:
             return self._cached_landmarks
         result = self._run_inference(image)
         if not result.face_landmarks:
