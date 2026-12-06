@@ -10,10 +10,6 @@ from PIL import Image
 from slskin_core.photo2skin.color_matcher import match_lab_skin_tone
 from slskin_core.photo2skin.distortion_correction import correct_face_photo_distortion
 from slskin_core.photo2skin.face_detector import FaceDetector, HeuristicFaceDetector
-from slskin_core.photo2skin.feature_extraction import (
-    build_photo_feature_masks,
-    project_feature_masks_to_uv,
-)
 from slskin_core.photo2skin.landmark_detector import (
     FacialLandmarks,
     HeuristicLandmarkDetector,
@@ -66,7 +62,6 @@ class Photo2SkinPipeline:
         views: list[tuple[Image.Image, np.ndarray]] = []
         detected_landmarks: list[FacialLandmarks] = []
         lighting_warnings: list[str] = []
-        feature_masks_uv: dict[str, np.ndarray] = {}
         extreme_pose = False
 
         for idx, (meta, img) in enumerate(photos):
@@ -98,16 +93,6 @@ class Photo2SkinPipeline:
             rect_img, rect_face, rect_lm, _ = correct_face_photo_distortion(img, face, lm)
             detected_landmarks.append(rect_lm)
             skin_mask = segment_skin_region(rect_img, rect_face, rect_lm)
-            if meta.target_domain == "head":
-                photo_features = build_photo_feature_masks(rect_img.size, rect_lm)
-                projected_features = project_feature_masks_to_uv(
-                    photo_features, rect_lm, target_size, custom_pairs
-                )
-                for feature_name, feature_mask in projected_features.items():
-                    previous = feature_masks_uv.get(feature_name)
-                    feature_masks_uv[feature_name] = (
-                        feature_mask if previous is None else np.maximum(previous, feature_mask)
-                    )
             warped_img, conf = project_photo_to_uv(
                 rect_img,
                 skin_mask,
@@ -153,5 +138,4 @@ class Photo2SkinPipeline:
             confidence_mask=total_conf,
             landmarks=detected_landmarks,
             quality=quality,
-            feature_masks_uv=feature_masks_uv,
         )
