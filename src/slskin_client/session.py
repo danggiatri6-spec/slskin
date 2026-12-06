@@ -24,6 +24,7 @@ from slskin_core.photo2skin.detector_factory import (
     create_landmark_detector,
 )
 from slskin_core.photo2skin.photo2skin_pipeline import Photo2SkinPipeline, Photo2SkinResult
+from slskin_core.photo2skin.photo_alignment import MeshUVCalibrationProfile
 from slskin_core.photo2skin.photo_parser import PhotoInput
 from slskin_core.project_io import load_project, save_project
 from slskin_core.test_assets import generate_test_uv_texture
@@ -60,6 +61,7 @@ class ProjectSession:
             landmark_detector=landmark_detector,
         )
         self.last_photo2skin_result: Photo2SkinResult | None = None
+        self.head_mesh_calibration_profile: MeshUVCalibrationProfile | None = None
 
     def _build_proxy_mesh_data(self) -> SLMeshData:
         return generate_builtin_sl_avatar("female")
