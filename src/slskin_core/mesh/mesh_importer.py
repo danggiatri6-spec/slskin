@@ -24,6 +24,90 @@ def compute_file_sha256(path: str | Path) -> str:
     return h.hexdigest()
 
 
+def _resolve_obj_index(raw_index: int, item_count: int, kind: str, token: str) -> int:
+    """Resolve a Wavefront index; positive indices are 1-based and negative are relative."""
+    if raw_index == 0:
+        raise ValueError(f"OBJ {kind} index cannot be zero: {token}")
+    index = raw_index - 1 if raw_index > 0 else item_count + raw_index
+    if index < 0 or index >= item_count:
+        raise ValueError(f"Invalid OBJ {kind} index in face token {token!r}")
+    return index
+
+
+def _triangulate_obj_polygon(
+    polygon: list[int], positions: list[list[float]]
+) -> list[list[int]]:
+    """Triangulate a simple, planar polygon using projected ear clipping."""
+    if len(polygon) < 3:
+        raise ValueError("OBJ face must contain at least three vertices.")
+    if len(polygon) == 3:
+        return [[polygon[0], polygon[1], polygon[2]]]
+
+    points = np.asarray([positions[index] for index in polygon], dtype=np.float64)
+    # Newell's normal gives a stable projection axis for non-axis-aligned polygons.
+    normal = np.zeros(3, dtype=np.float64)
+    for current, following in zip(points, np.roll(points, -1, axis=0), strict=True):
+        normal += np.array(
+            [
+                (current[1] - following[1]) * (current[2] + following[2]),
+                (current[2] - following[2]) * (current[0] + following[0]),
+                (current[0] - following[0]) * (current[1] + following[1]),
+            ]
+        )
+    drop_axis = int(np.argmax(np.abs(normal)))
+    if np.linalg.norm(normal) <= 1e-12:
+        raise ValueError("Cannot triangulate a degenerate OBJ polygon.")
+    projected = np.delete(points, drop_axis, axis=1)
+
+    def cross2(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> float:
+        return float((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+
+    signed_area = sum(
+        projected[i, 0] * projected[(i + 1) % len(projected), 1]
+        - projected[(i + 1) % len(projected), 0] * projected[i, 1]
+        for i in range(len(projected))
+    )
+    if abs(signed_area) <= 1e-12:
+        raise ValueError("Cannot triangulate an OBJ polygon with zero projected area.")
+    orientation = 1.0 if signed_area > 0 else -1.0
+    remaining = list(range(len(polygon)))
+    triangles: list[list[int]] = []
+
+    def inside_triangle(
+        p: np.ndarray, a: np.ndarray, b: np.ndarray, c: np.ndarray
+    ) -> bool:
+        eps = 1e-10
+        c1 = orientation * cross2(a, b, p)
+        c2 = orientation * cross2(b, c, p)
+        c3 = orientation * cross2(c, a, p)
+        return c1 >= -eps and c2 >= -eps and c3 >= -eps
+
+    while len(remaining) > 3:
+        ear_found = False
+        for offset, current in enumerate(remaining):
+            previous = remaining[offset - 1]
+            following = remaining[(offset + 1) % len(remaining)]
+            a, b, c = projected[previous], projected[current], projected[following]
+            if orientation * cross2(a, b, c) <= 1e-12:
+                continue
+            if any(
+                inside_triangle(projected[other], a, b, c)
+                for other in remaining
+                if other not in (previous, current, following)
+            ):
+                continue
+            triangles.append([polygon[previous], polygon[current], polygon[following]])
+            del remaining[offset]
+            ear_found = True
+            break
+        if not ear_found:
+            raise ValueError(
+                "OBJ face is self-intersecting, non-planar, or numerically degenerate."
+            )
+    triangles.append([polygon[index] for index in remaining])
+    return triangles
+
+
 def _build_uv_mapping(domain: str, uvs: np.ndarray, faces: np.ndarray) -> MeshUVMapping:
     if len(uvs) == 0:
         return MeshUVMapping(domain=domain, vertex_count=0, face_count=len(faces))
@@ -78,20 +162,27 @@ def import_obj_mesh(
             poly: list[int] = []
             for tok in parts[1:]:
                 comps = tok.split("/")
-                vi = int(comps[0]) - 1
-                ti = int(comps[1]) - 1 if len(comps) > 1 and comps[1] else -1
-                ni = int(comps[2]) - 1 if len(comps) > 2 and comps[2] else -1
+                if not comps[0]:
+                    raise ValueError(f"OBJ face token has no vertex index: {tok!r}")
+                vi = _resolve_obj_index(int(comps[0]), len(raw_pos), "vertex", tok)
+                ti = (
+                    _resolve_obj_index(int(comps[1]), len(raw_uvs), "texture", tok)
+                    if len(comps) > 1 and comps[1]
+                    else -1
+                )
+                ni = (
+                    _resolve_obj_index(int(comps[2]), len(raw_norms), "normal", tok)
+                    if len(comps) > 2 and comps[2]
+                    else -1
+                )
                 key = (vi, ti, ni)
                 if key not in vert_cache:
-                    if vi < 0 or vi >= len(raw_pos):
-                        raise ValueError(f"Invalid vertex index in OBJ face: {tok}")
                     vert_cache[key] = len(out_pos)
                     out_pos.append(raw_pos[vi])
-                    out_uvs.append(raw_uvs[ti] if 0 <= ti < len(raw_uvs) else [0.0, 0.0])
-                    out_norms.append(raw_norms[ni] if 0 <= ni < len(raw_norms) else [0.0, 0.0, 1.0])
+                    out_uvs.append(raw_uvs[ti] if ti >= 0 else [0.0, 0.0])
+                    out_norms.append(raw_norms[ni] if ni >= 0 else [0.0, 0.0, 1.0])
                 poly.append(vert_cache[key])
-            for k in range(1, len(poly) - 1):
-                out_faces.append([poly[0], poly[k], poly[k + 1]])
+            out_faces.extend(_triangulate_obj_polygon(poly, out_pos))
 
     pos_arr = np.array(out_pos, dtype=np.float32)
     norm_arr = np.array(out_norms, dtype=np.float32)
