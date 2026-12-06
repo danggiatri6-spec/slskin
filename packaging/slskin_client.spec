@@ -12,6 +12,7 @@ a = Analysis(
     binaries=mp_binaries,
     datas=[
         ("../src/slskin_core/sl_native_assets", "slskin_core/sl_native_assets"),
+        ("assets/face_landmarker.task", "models"),
         *mp_datas,
     ],
     hiddenimports=[
