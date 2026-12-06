@@ -166,6 +166,14 @@ def _build_sl_head_tps_correspondences(
             eye_mid + 2.00 * ed * u_vec - 0.62 * fh * v_vec,  # full-face top-right
             eye_mid - 2.00 * ed * u_vec + 1.18 * fh * v_vec,  # full-face lower-left
             eye_mid + 2.00 * ed * u_vec + 1.18 * fh * v_vec,  # full-face lower-right
+            eye_mid - 1.65 * ed * u_vec - 0.62 * fh * v_vec,  # hairline-left
+            eye_mid + 1.65 * ed * u_vec - 0.62 * fh * v_vec,  # hairline-right
+            eye_mid - 2.05 * ed * u_vec + 0.10 * fh * v_vec,  # temple-left
+            eye_mid + 2.05 * ed * u_vec + 0.10 * fh * v_vec,  # temple-right
+            eye_mid - 1.85 * ed * u_vec + 0.78 * fh * v_vec,  # cheek-left
+            eye_mid + 1.85 * ed * u_vec + 0.78 * fh * v_vec,  # cheek-right
+            eye_mid - 0.72 * ed * u_vec + 1.18 * fh * v_vec,  # jaw-left
+            eye_mid + 0.72 * ed * u_vec + 1.18 * fh * v_vec,  # jaw-right
         ],
         dtype=np.float64,
     )
@@ -192,11 +200,19 @@ def _build_sl_head_tps_correspondences(
             [0.500, 0.394],  # lip_top
             [0.500, 0.429],  # lip_bot
             [0.574, 0.407],  # mouth_corner_R
-            [0.500, 0.548],  # chin
+            [0.500, 0.515],  # chin
             [0.035, 0.055],  # front-island upper-left extent
             [0.965, 0.055],  # front-island upper-right extent
             [0.035, 0.575],  # front-island lower-left extent
             [0.965, 0.575],  # front-island lower-right extent
+            [0.160, 0.020],  # hairline-left
+            [0.840, 0.020],  # hairline-right
+            [0.005, 0.200],  # temple-left
+            [0.995, 0.200],  # temple-right
+            [0.010, 0.450],  # cheek-left
+            [0.990, 0.450],  # cheek-right
+            [0.340, 0.555],  # jaw-left
+            [0.660, 0.555],  # jaw-right
         ],
         dtype=np.float64,
     )
