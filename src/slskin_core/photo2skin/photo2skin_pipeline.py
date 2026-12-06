@@ -24,6 +24,7 @@ from slskin_core.photo2skin.photo_alignment import (
     AlignmentPointPair,
     MeshUVCalibrationProfile,
     build_mesh_alignment_pairs,
+    build_photo_alignment_points,
     mesh_uv_fingerprint,
 )
 from slskin_core.photo2skin.photo_parser import PhotoInput
@@ -58,17 +59,17 @@ class Photo2SkinPipeline:
         self.mesh_calibration = mesh_calibration
         if mesh_calibration is not None:
             required_anchors = {
-                "left_eye",
-                "right_eye",
+                "eye_center_left",
+                "eye_center_right",
                 "nose_tip",
-                "mouth_left",
-                "mouth_right",
+                "mouth_corner_left",
+                "mouth_corner_right",
                 "chin",
             }
             if set(mesh_calibration.anchor_faces) != required_anchors:
                 raise ValueError(
-                    "Mesh calibration must define left_eye, right_eye, nose_tip, "
-                    "mouth_left, mouth_right and chin anchors."
+                    "Mesh calibration must define both eye centers, nose tip, "
+                    "both mouth corners and chin anchors."
                 )
         if head_mesh is not None and mesh_calibration is not None:
             actual_fingerprint = mesh_uv_fingerprint(head_mesh)
@@ -132,14 +133,7 @@ class Photo2SkinPipeline:
             if self.head_mesh is not None and self.mesh_calibration is not None:
                 per_photo_pairs = build_mesh_alignment_pairs(
                     self.head_mesh,
-                    {
-                        "left_eye": rect_lm.left_eye,
-                        "right_eye": rect_lm.right_eye,
-                        "nose_tip": rect_lm.nose_tip,
-                        "mouth_left": rect_lm.mouth_left,
-                        "mouth_right": rect_lm.mouth_right,
-                        "chin": rect_lm.chin,
-                    },
+                    build_photo_alignment_points(rect_lm),
                     self.mesh_calibration.anchor_faces,
                 )
 
