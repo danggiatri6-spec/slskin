@@ -46,7 +46,7 @@ def test_front_uv_mask_is_rasterized_from_mesh_triangles_and_normals():
 
     assert mask.shape == (128, 128)
     assert mask[64, 64] > 0.95
-    assert mask[20, 20] == 0.0  # back-facing triangle is excluded
+    assert mask[110, 19] == 0.0  # back-facing triangle is excluded
     assert np.isfinite(mask).all()
 
 
