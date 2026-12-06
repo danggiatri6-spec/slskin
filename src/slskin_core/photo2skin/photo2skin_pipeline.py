@@ -66,10 +66,11 @@ class Photo2SkinPipeline:
                 "mouth_corner_right",
                 "chin",
             }
-            if set(mesh_calibration.anchor_faces) != required_anchors:
+            missing_anchors = required_anchors - set(mesh_calibration.anchor_faces)
+            if missing_anchors:
                 raise ValueError(
-                    "Mesh calibration must define both eye centers, nose tip, "
-                    "both mouth corners and chin anchors."
+                    "Mesh calibration is missing required anchors: "
+                    + ", ".join(sorted(missing_anchors))
                 )
         if head_mesh is not None and mesh_calibration is not None:
             actual_fingerprint = mesh_uv_fingerprint(head_mesh)
