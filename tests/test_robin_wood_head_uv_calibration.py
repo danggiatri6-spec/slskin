@@ -22,8 +22,9 @@ def test_robin_wood_head_uv_anchors_follow_full_face_layout():
     # mouth corners/lips, chin, then four outer-face extents.
     assert np.allclose(uv[9], (0.500, 0.326))  # nose tip
     assert np.allclose(uv[12], (0.426, 0.407))  # left mouth corner
-    assert np.allclose(uv[16], (0.500, 0.548))  # chin
+    assert np.allclose(uv[16], (0.500, 0.515))  # chin
     assert np.allclose(uv[17], (0.035, 0.055))  # upper-left face island
+    assert np.allclose(uv[25], (0.005, 0.200))  # temple contour anchor
 
 
 def test_robin_wood_front_face_mask_covers_face_but_not_detached_ears_or_neck():
