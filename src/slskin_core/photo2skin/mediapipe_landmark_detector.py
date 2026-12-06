@@ -214,6 +214,7 @@ class MediaPipeLandmarkDetector(LandmarkDetector):
         return landmarks
 
 
+
 class MediaPipeFaceDetector(FaceDetector):
     """FaceDetector adapter sharing inference and landmarks with MediaPipeLandmarkDetector."""
 
