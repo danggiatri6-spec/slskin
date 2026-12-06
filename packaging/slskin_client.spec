@@ -1,13 +1,19 @@
 # -*- mode: python ; coding: utf-8 -*-
 """PyInstaller specification for packaging the SLSkin Windows Release Candidate."""
 
+from PyInstaller.utils.hooks import collect_all
+
+mp_datas, mp_binaries, mp_hiddenimports = collect_all("mediapipe")
 block_cipher = None
 
 a = Analysis(
     ["../src/slskin_client/main.py"],
     pathex=["../src"],
-    binaries=[],
-    datas=[("../src/slskin_core/sl_native_assets", "slskin_core/sl_native_assets")],
+    binaries=mp_binaries,
+    datas=[
+        ("../src/slskin_core/sl_native_assets", "slskin_core/sl_native_assets"),
+        *mp_datas,
+    ],
     hiddenimports=[
         "moderngl",
         "glcontext",
@@ -21,6 +27,10 @@ a = Analysis(
         "pydantic",
         "PIL",
         "numpy",
+        "mediapipe",
+        "mediapipe.tasks.python",
+        "mediapipe.tasks.python.vision",
+        *mp_hiddenimports,
     ],
     hookspath=[],
     hooksconfig={},
