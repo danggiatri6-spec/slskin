@@ -43,3 +43,31 @@ The profile provides a safe, reusable calibration mechanism. It does not automat
 ## Dense full-face controls
 
 The photo side can now generate 29 named control points from the detected facial landmarks: brow/eye contours, nose bridge/tip/wings, lip contours, chin, face boundary, hairline, temples, cheeks and jaw. A per-head calibration profile may provide any subset of these controls, but must include both eye centers, nose tip, both mouth corners and chin. The pipeline resolves the profile's triangle/barycentric UV references and feeds all supplied controls into the TPS warp. Profiles with more contour controls constrain the warp over the entire face rather than relying only on six central points.
+
+## Interactive head-mesh calibration workflow
+
+The Creator workspace now exposes a dedicated **头部锚点校准** tab. It draws
+the active mesh UV triangles, lets the operator choose one of the 29 named
+anatomical controls, and click the corresponding location on the Head UV
+island. Each click is resolved to a triangle index plus barycentric weights;
+the profile is therefore attached to actual mesh topology rather than stored
+as a free-floating pixel coordinate.
+
+Profiles can be saved to and loaded from JSON. Loading verifies the complete
+mesh fingerprint (positions, normals, UV coordinates, and triangle indices)
+before restoring anchors. A profile for a different mesh is rejected. The six
+required controls (left/right eye centers, nose tip, left/right mouth corners,
+and chin) must be present before Photo2Skin can use the profile. Optional
+contour controls improve the warp when calibrated.
+
+The selected profile is shared through `ProjectSession` and passed to the
+Photo2Skin pipeline only for Head conversion. Upper Body and Lower Body
+conversion remain on their independent domain path. Switching/importing a
+different mesh clears the previous profile to prevent accidental reuse.
+
+This is an operator-guided calibration step, not automatic anatomical
+recognition on an arbitrary imported mesh. The UV wireframe is visible in the
+calibration tab; the operator must identify each landmark location correctly.
+A real-photo projection preview and visual acceptance on representative
+third-party/EvoX heads remain required before declaring those mesh families
+production-ready.
