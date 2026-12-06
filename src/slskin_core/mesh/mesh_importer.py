@@ -292,28 +292,47 @@ def _parse_dae_skin_weights(
 
     vcount_el = vw_el.find(f"{ns}vcount")
     v_el = vw_el.find(f"{ns}v")
-    w_inp = vw_el.find(f"{ns}input[@semantic='WEIGHT']")
-    raw_weights = (
-        float_sources.get(w_inp.attrib.get("source", "").lstrip("#"), [])
-        if w_inp is not None
-        else []
+    vw_inputs = vw_el.findall(f"{ns}input")
+    input_stride = max(
+        (int(item.attrib.get("offset", "0")) for item in vw_inputs), default=-1
+    ) + 1
+    joint_input = next(
+        (item for item in vw_inputs if item.attrib.get("semantic") == "JOINT"), None
+    )
+    weight_input = next(
+        (item for item in vw_inputs if item.attrib.get("semantic") == "WEIGHT"), None
+    )
+    if joint_input is None or weight_input is None or input_stride <= 0:
+        raise ValueError("COLLADA vertex_weights must define JOINT and WEIGHT inputs.")
+    joint_offset = int(joint_input.attrib.get("offset", "0"))
+    weight_offset = int(weight_input.attrib.get("offset", "0"))
+    raw_weights = float_sources.get(
+        weight_input.attrib.get("source", "").lstrip("#"), []
     )
 
     raw_entries: list[VertexWeightEntry] = []
     if vcount_el is not None and vcount_el.text and v_el is not None and v_el.text:
         vcounts = [int(x) for x in vcount_el.text.strip().split()]
-        v_pairs = [int(x) for x in v_el.text.strip().split()]
+        v_values = [int(x) for x in v_el.text.strip().split()]
+        expected_values = sum(vcounts) * input_stride
+        if len(v_values) != expected_values:
+            raise ValueError(
+                "COLLADA vertex_weights v array length does not match vcount and input offsets."
+            )
         cursor = 0
         for cnt in vcounts:
             j_list: list[str] = []
             w_list: list[float] = []
             for _ in range(cnt):
-                ji = v_pairs[cursor]
-                wi = v_pairs[cursor + 1]
-                cursor += 2
-                if 0 <= ji < len(joint_names) and 0 <= wi < len(raw_weights):
-                    j_list.append(joint_names[ji])
-                    w_list.append(raw_weights[wi])
+                ji = v_values[cursor + joint_offset]
+                wi = v_values[cursor + weight_offset]
+                cursor += input_stride
+                if not 0 <= ji < len(joint_names):
+                    raise ValueError(f"COLLADA vertex_weights has invalid joint index {ji}.")
+                if not 0 <= wi < len(raw_weights):
+                    raise ValueError(f"COLLADA vertex_weights has invalid weight index {wi}.")
+                j_list.append(joint_names[ji])
+                w_list.append(raw_weights[wi])
             raw_entries.append(VertexWeightEntry(joint_names=j_list, weights=w_list))
 
     entries = [
