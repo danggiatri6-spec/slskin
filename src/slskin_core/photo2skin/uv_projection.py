@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+
+import numpy as np
 
 from slskin_core.photo2skin.landmark_detector import FacialLandmarks
 from slskin_core.photo2skin.photo_alignment import AlignmentPointPair, warp_photo_to_uv_landmarks
