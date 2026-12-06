@@ -166,6 +166,12 @@ def test_mesh_calibration_profile_is_bound_to_exact_mesh_uv_topology():
             "mouth_corner_left",
             "mouth_corner_right",
             "chin",
+            "temple_left",
+            "temple_right",
+            "cheek_left",
+            "cheek_right",
+            "jaw_left",
+            "jaw_right",
         )
     }
     profile = MeshUVCalibrationProfile(
