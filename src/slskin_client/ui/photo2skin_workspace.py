@@ -59,10 +59,13 @@ class Photo2SkinWorkspace(QWidget):
         photo_row = QHBoxLayout()
         self.import_photo_btn = QPushButton("导入照片 (JPG/PNG)")
         self.clear_photos_btn = QPushButton("清空照片")
+        self.import_base_btn = QPushButton("导入当前域 SL 底图")
+        self.import_base_btn.clicked.connect(self._import_base_texture)
         self.import_photo_btn.clicked.connect(self._import_photo_dialog)
         self.clear_photos_btn.clicked.connect(self._clear_photos)
         photo_row.addWidget(self.import_photo_btn)
         photo_row.addWidget(self.clear_photos_btn)
+        photo_row.addWidget(self.import_base_btn)
         left_layout.addLayout(photo_row)
 
         self.photo_summary_label = QLabel("已导入照片: 0 张")
@@ -147,6 +150,31 @@ class Photo2SkinWorkspace(QWidget):
             f"{meta.view_angle.value}, {meta.target_domain})"
         )
 
+    def _import_base_texture(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "导入 SL 皮肤底图",
+            "",
+            "Texture images (*.png *.tga *.jpg *.jpeg)",
+        )
+        if not path:
+            return
+        try:
+            domain = SkinUVDomain(str(self.domain_combo.currentData() or "head"))
+            with Image.open(path) as source:
+                image = source.convert("RGBA").resize(
+                    (self._session.paint_engine.width, self._session.paint_engine.height),
+                    Image.Resampling.LANCZOS,
+                )
+            self._session.set_base_texture(domain, image)
+            self.refresh_from_session()
+            self.status_box.append(
+                f"[底图已导入] {Path(path).name} → {domain.value} "
+                f"({image.width}×{image.height})"
+            )
+        except (OSError, ValueError) as exc:
+            self.status_box.append(f"[底图导入失败] {exc}")
+
     def _import_photo_dialog(self) -> None:
         files, _ = QFileDialog.getOpenFileNames(self, "选择照片", "", "Images (*.png *.jpg *.jpeg)")
         for f in files:
@@ -192,9 +220,14 @@ class Photo2SkinWorkspace(QWidget):
                 if target_domain == SkinUVDomain.HEAD
                 else None
             )
+            uses_official_sl_uv = (
+                mesh.profile.source_format == "llm"
+                and mesh.profile.name.startswith("sl_native_")
+            )
             requires_mesh_calibration = (
                 target_domain == SkinUVDomain.HEAD
                 and not mesh.profile.is_procedural_proxy
+                and not uses_official_sl_uv
             )
             if requires_mesh_calibration and calibration is None:
                 self.status_box.append(
@@ -215,7 +248,7 @@ class Photo2SkinWorkspace(QWidget):
                 pipeline = Photo2SkinPipeline(
                     face_detector=detector_pipeline.face_detector,
                     landmark_detector=detector_pipeline.landmark_detector,
-                    head_mesh=mesh if calibration is not None else None,
+                    head_mesh=mesh if (calibration is not None or uses_official_sl_uv) else None,
                     mesh_calibration=calibration,
                 )
                 result = pipeline.run(
