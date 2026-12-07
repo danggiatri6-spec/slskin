@@ -18,8 +18,8 @@ from PySide6.QtWidgets import (
 )
 
 from slskin_core.photo2skin.photo_alignment import (
-    MeshUVCalibrationProfile,
     MESH_ALIGNMENT_ANCHOR_NAMES,
+    MeshUVCalibrationProfile,
     locate_uv_triangle_barycentric,
     mesh_uv_fingerprint,
 )
