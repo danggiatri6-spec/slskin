@@ -2,7 +2,6 @@ import numpy as np
 
 from slskin_core.photo2skin.landmark_detector import FacialLandmarks
 from slskin_core.photo2skin.photo_alignment import (
-    MESH_ALIGNMENT_ANCHOR_NAMES,
     MeshUVCalibrationProfile,
     _build_sl_head_tps_correspondences,
     build_mesh_alignment_pairs,
