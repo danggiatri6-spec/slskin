@@ -121,14 +121,9 @@ class Photo2SkinWorkspace(QWidget):
         right_layout = QVBoxLayout(right)
         right_layout.addWidget(QLabel("<b>3D 预览区域</b>"))
         self.viewport = Viewport3D(self)
-        mesh = self._session.active_mesh
-        self.viewport.set_mesh_geometry(
-            mesh.positions,
-            mesh.normals,
-            mesh.uvs,
-            mesh.faces,
-            domain_face_ranges=mesh.domain_face_ranges,
-        )
+        self.mesh_status_label = QLabel()
+        self.mesh_status_label.setWordWrap(True)
+        right_layout.addWidget(self.mesh_status_label)
         right_layout.addWidget(self.viewport, stretch=1)
         root.addWidget(right, stretch=3)
 
@@ -328,6 +323,15 @@ class Photo2SkinWorkspace(QWidget):
 
     def refresh_from_session(self) -> None:
         mesh = self._session.active_mesh
+        if mesh.profile.is_procedural_proxy:
+            self.mesh_status_label.setText(
+                "当前为简化代理模型：不代表 Second Life 原生 UV，"
+                "不能用于照片贴合和最终视觉验收。请切换/导入官方 SL 原生网格。"
+            )
+        else:
+            self.mesh_status_label.setText(
+                f"当前为导入网格：{mesh.profile.name}；三域贴图按原生面片范围预览。"
+            )
         self.viewport.set_mesh_geometry(
             mesh.positions,
             mesh.normals,
