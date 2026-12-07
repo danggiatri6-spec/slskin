@@ -2,12 +2,13 @@ import numpy as np
 
 from slskin_core.photo2skin.landmark_detector import FacialLandmarks
 from slskin_core.photo2skin.photo_alignment import (
+    MESH_ALIGNMENT_ANCHOR_NAMES,
     MeshUVCalibrationProfile,
     _build_sl_head_tps_correspondences,
     build_mesh_alignment_pairs,
     build_photo_alignment_points,
-    mesh_uv_fingerprint,
     locate_uv_triangle_barycentric,
+    mesh_uv_fingerprint,
 )
 from slskin_core.photo2skin.uv_projection import (
     mesh_front_face_uv_mask,
