@@ -16,6 +16,31 @@ from slskin_core.mask_engine import select_3d_triangles_in_radius
 from slskin_core.raycast import ray_mesh_intersect, unproject_screen_ray
 from slskin_core.test_assets import generate_test_avatar_mesh, generate_test_uv_texture
 
+
+def _validate_domain_face_ranges(
+    ranges: dict[str, tuple[int, int]] | None, face_count: int
+) -> dict[str, tuple[int, int]]:
+    """Validate per-domain triangle ranges before converting them to GL index offsets."""
+    validated: dict[str, tuple[int, int]] = {}
+    for domain, bounds in (ranges or {}).items():
+        if len(bounds) != 2:
+            raise ValueError(f"Invalid face range for {domain}: expected (start, end)")
+        start, end = (int(bounds[0]), int(bounds[1]))
+        if start < 0 or end <= start or end > face_count:
+            raise ValueError(
+                f"Invalid face range for {domain}: ({start}, {end}) outside {face_count} faces"
+            )
+        validated[str(domain)] = (start, end)
+    ordered = sorted(validated.items(), key=lambda item: item[1][0])
+    for (previous_domain, (_, previous_end)), (domain, (start, _)) in zip(
+        ordered, ordered[1:]
+    ):
+        if start < previous_end:
+            raise ValueError(
+                f"Overlapping SL domain face ranges: {previous_domain} and {domain}"
+            )
+    return validated
+
 _VERTEX_SHADER = """
 #version 330
 in vec3 in_position;
@@ -104,6 +129,8 @@ class Viewport3D(QOpenGLWidget):
         self._ctx: moderngl.Context | None = None
         self._prog: moderngl.Program | None = None
         self._vao: moderngl.VertexArray | None = None
+        self._vbo: moderngl.Buffer | None = None
+        self._ibo: moderngl.Buffer | None = None
         self._tex: moderngl.Texture | None = None
         self._domain_textures: dict[str, moderngl.Texture] = {}
         self._pending_domain_images: dict[str, Image.Image] = {}
@@ -233,12 +260,21 @@ class Viewport3D(QOpenGLWidget):
     def _upload_mesh_buffers(self) -> None:
         if self._ctx is None or self._prog is None:
             return
-        vbo = self._ctx.buffer(self._mesh_vertices.tobytes())
-        ibo = self._ctx.buffer(self._mesh_indices.tobytes())
+        if self._vao is not None:
+            self._vao.release()
+            self._vao = None
+        if self._vbo is not None:
+            self._vbo.release()
+            self._vbo = None
+        if self._ibo is not None:
+            self._ibo.release()
+            self._ibo = None
+        self._vbo = self._ctx.buffer(self._mesh_vertices.tobytes())
+        self._ibo = self._ctx.buffer(self._mesh_indices.tobytes())
         self._vao = self._ctx.vertex_array(
             self._prog,
-            [(vbo, "3f 3f 2f", "in_position", "in_normal", "in_uv")],
-            index_buffer=ibo,
+            [(self._vbo, "3f 3f 2f", "in_position", "in_normal", "in_uv")],
+            index_buffer=self._ibo,
         )
 
     def set_mesh_geometry(
@@ -250,11 +286,25 @@ class Viewport3D(QOpenGLWidget):
         domain_face_ranges: dict[str, tuple[int, int]] | None = None,
     ) -> None:
         """Update real 3D mesh vertices/normals/UVs (from SL Mesh import or MorphEngine)."""
-        n = len(positions)
-        uv = uvs if len(uvs) == n else np.zeros((n, 2), dtype=np.float32)
-        self._mesh_vertices = np.hstack([positions, normals, uv]).astype(np.float32)
+        positions = np.asarray(positions, dtype=np.float32)
+        normals = np.asarray(normals, dtype=np.float32)
+        uvs = np.asarray(uvs, dtype=np.float32)
+        faces = np.asarray(faces, dtype=np.int32)
+        if positions.ndim != 2 or positions.shape[1] != 3:
+            raise ValueError("Mesh positions must have shape (N, 3)")
+        if normals.shape != positions.shape:
+            raise ValueError("Mesh normals must match the positions shape")
+        if uvs.ndim != 2 or uvs.shape != (len(positions), 2):
+            raise ValueError("Mesh UVs must have shape (N, 2)")
+        if faces.ndim != 2 or faces.shape[1] != 3:
+            raise ValueError("Mesh faces must have shape (F, 3)")
+        if faces.size and (int(faces.min()) < 0 or int(faces.max()) >= len(positions)):
+            raise ValueError("Mesh faces contain an out-of-range vertex index")
+        self._mesh_vertices = np.hstack([positions, normals, uvs]).astype(np.float32)
         self._mesh_indices = faces.reshape(-1).astype(np.int32)
-        self._domain_face_ranges = dict(domain_face_ranges or {})
+        self._domain_face_ranges = _validate_domain_face_ranges(
+            domain_face_ranges, len(faces)
+        )
         if self._ctx is not None:
             self.makeCurrent()
             self._upload_mesh_buffers()
