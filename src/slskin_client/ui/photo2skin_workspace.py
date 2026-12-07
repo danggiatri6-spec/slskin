@@ -267,6 +267,14 @@ class Photo2SkinWorkspace(QWidget):
             except ValueError as exc:
                 self.status_box.append(f"[校准错误] {exc}")
                 return
+            if not result.quality.passed:
+                reason = result.quality.rejection_reason or "照片质量或人脸检测未通过"
+                self.status_box.append(
+                    f"[未生成贴图] {reason}；请使用清晰、正面、无遮挡的人脸照片后重试。"
+                )
+                self._session.last_photo2skin_result = result
+                self.refresh_from_session()
+                return
             self._session.last_photo2skin_result = result
             doc = self._session.texture_doc
 
