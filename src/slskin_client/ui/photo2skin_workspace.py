@@ -307,7 +307,8 @@ class Photo2SkinWorkspace(QWidget):
             self._session.set_base_texture(target_domain, baked_texture)
 
             self.status_box.append(
-                f"[完成] 照片已直接融合写入 {target_domain.value} 底图（非独立透明图层）；"\n                f"连续整脸投射，"
+                f"[完成] 照片已直接融合写入 {target_domain.value} 底图（非独立透明图层）；"
+                f"连续整脸投射，"
                 f"畸变矫正={result.quality.distortion_corrected}, "
                 f"对齐={result.quality.warp_mode}, 覆盖率={result.quality.coverage_ratio:.2%}, "
                 f"平均亮度={result.quality.mean_luminance}, 接缝={len(seams)}"
