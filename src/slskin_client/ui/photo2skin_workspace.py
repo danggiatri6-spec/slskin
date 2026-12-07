@@ -21,8 +21,8 @@ from slskin_client.session import ProjectSession
 from slskin_client.ui.texture_editor import pil_to_pixmap
 from slskin_client.ui.viewport3d import Viewport3D
 from slskin_core.assets import SkinUVDomain, TextureResolution
-from slskin_core.photo2skin.photo_parser import PhotoViewAngle, load_photo_input
 from slskin_core.photo2skin.photo2skin_pipeline import Photo2SkinPipeline
+from slskin_core.photo2skin.photo_parser import PhotoViewAngle, load_photo_input
 from slskin_core.uv import UVIslandDetector
 
 
@@ -327,6 +327,14 @@ class Photo2SkinWorkspace(QWidget):
         self.status_box.append(f"[导出成功] 已导出三域合成贴图至 {out_dir}: {summary}")
 
     def refresh_from_session(self) -> None:
+        mesh = self._session.active_mesh
+        self.viewport.set_mesh_geometry(
+            mesh.positions,
+            mesh.normals,
+            mesh.uvs,
+            mesh.faces,
+            domain_face_ranges=mesh.domain_face_ranges,
+        )
         for lbl, domain in (
             (self.head_preview, SkinUVDomain.HEAD),
             (self.upper_preview, SkinUVDomain.UPPER_BODY),
