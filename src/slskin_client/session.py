@@ -185,7 +185,12 @@ class ProjectSession:
         return self.state
 
     def save_to_dir(self, project_dir: str | Path) -> Path:
-        return save_project(project_dir, self.state, self.paint_engine)
+        return save_project(
+            project_dir,
+            self.state,
+            self.paint_engine,
+            base_textures=self._base_textures,
+        )
 
     def load_from_dir(self, project_dir: str | Path) -> AppearanceState:
         state, engine = load_project(project_dir)
@@ -193,6 +198,22 @@ class ProjectSession:
         self.paint_engine = engine
         self.brush_engine = BrushEngine(self.paint_engine)
         self._rebuild_base_textures(engine.width)
+        base_dir = Path(project_dir) / "base_textures"
+        for domain in (
+            SkinUVDomain.HEAD,
+            SkinUVDomain.UPPER_BODY,
+            SkinUVDomain.LOWER_BODY,
+        ):
+            texture_path = base_dir / f"{domain.value}.png"
+            if texture_path.is_file():
+                try:
+                    with Image.open(texture_path) as source:
+                        self._base_textures[domain] = source.convert("RGBA").resize(
+                            (engine.width, engine.height), Image.Resampling.LANCZOS
+                        )
+                except OSError:
+                    # Keep a generated fallback if an optional base texture is corrupt.
+                    pass
         self.active_paint_layer_id = (
             self.texture_doc.paint_layers[0].layer_id if self.texture_doc.paint_layers else None
         )

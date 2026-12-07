@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from slskin_core.assets import AppearanceState
+from slskin_core.assets import AppearanceState, SkinUVDomain
 from slskin_core.creator import TextureDocument
 from slskin_core.mask_engine import rasterize_selection, save_mask_png
 from slskin_core.paint_engine import PaintEngine
@@ -23,11 +23,23 @@ def save_project(
     project_dir: str | Path,
     state: AppearanceState,
     paint_engine: PaintEngine,
+    base_textures: dict[SkinUVDomain, Image.Image] | None = None,
 ) -> Path:
-    """Save project manifest and all PaintLayer RGBA PNG buffers to `project_dir`."""
+    """Save project manifest, base UV textures, and all PaintLayer RGBA PNG buffers."""
     root = Path(project_dir)
     layers_dir = root / "layers"
     layers_dir.mkdir(parents=True, exist_ok=True)
+    if base_textures:
+        textures_dir = root / "base_textures"
+        textures_dir.mkdir(parents=True, exist_ok=True)
+        for domain, image in base_textures.items():
+            if domain not in {
+                SkinUVDomain.HEAD,
+                SkinUVDomain.UPPER_BODY,
+                SkinUVDomain.LOWER_BODY,
+            }:
+                continue
+            image.convert("RGBA").save(textures_dir / f"{domain.value}.png")
 
     saved_state = state.model_copy(deep=True)
     if isinstance(saved_state.texture_doc, dict):
