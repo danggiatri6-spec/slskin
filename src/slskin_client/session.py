@@ -16,6 +16,7 @@ from slskin_core.brush_engine import BrushDefinition, BrushEngine, BrushPresetRe
 from slskin_core.builtin_avatars import AvatarGender, generate_builtin_sl_avatar
 from slskin_core.creator import BrushSettings, PaintLayer, TextureDocument
 from slskin_core.history import HistoryDAG
+from slskin_core.mesh.llm_importer import load_native_sl_avatar
 from slskin_core.mesh.mesh_model import SLMeshData
 from slskin_core.morph.morph_engine import MorphEngine
 from slskin_core.paint_engine import PaintEngine
@@ -52,7 +53,7 @@ class ProjectSession:
         )
         self._base_textures: dict[SkinUVDomain, Image.Image] = {}
         self._rebuild_base_textures(res)
-        self.active_mesh: SLMeshData = self._build_proxy_mesh_data()
+        self.active_mesh: SLMeshData = self._build_default_mesh_data()
         self.morph_engine = MorphEngine(self.active_mesh.positions, self.active_mesh.faces)
         self.photo_inputs: list[tuple[PhotoInput, Image.Image]] = []
         landmark_detector = create_landmark_detector()
@@ -66,8 +67,18 @@ class ProjectSession:
     def _build_proxy_mesh_data(self) -> SLMeshData:
         return generate_builtin_sl_avatar("female")
 
+    def _build_default_mesh_data(self) -> SLMeshData:
+        """Prefer the official SL system avatar; use the loft proxy only as a fallback."""
+        try:
+            return load_native_sl_avatar("female")
+        except FileNotFoundError:
+            return self._build_proxy_mesh_data()
+
     def set_builtin_avatar(self, gender: AvatarGender) -> SLMeshData:
-        mesh = generate_builtin_sl_avatar(gender)
+        try:
+            mesh = load_native_sl_avatar(gender)
+        except FileNotFoundError:
+            mesh = generate_builtin_sl_avatar(gender)
         self.set_active_mesh(mesh)
         return mesh
 
