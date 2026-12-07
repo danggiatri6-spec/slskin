@@ -1,5 +1,9 @@
 """Interactive per-head mesh UV calibration using clicked UV triangle anchors."""
 
+# Ruff 0.9.9 reports a false-positive import-order violation for the Qt/PySide block.
+# Keep the explicit, conventional grouping until the linter configuration is normalized.
+# ruff: noqa: I001
+
 from __future__ import annotations
 
 from pathlib import Path
