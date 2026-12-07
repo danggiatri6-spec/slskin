@@ -3,7 +3,7 @@ name: SLSkin Windows Standalone Build
 on:
   workflow_dispatch:
   push:
-    branches: [feat/photo2skin-ml-integration]
+    branches: [feat/**]
 
 concurrency:
   group: slskin-windows-build-${{ github.ref }}
