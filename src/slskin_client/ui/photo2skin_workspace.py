@@ -283,9 +283,13 @@ class Photo2SkinWorkspace(QWidget):
             self._session.last_photo2skin_result = result
             doc = self._session.texture_doc
 
-            # One continuous photograph layer: keep the complete warped face together.
-            # Do not subtract eye/nose/lip masks or stack feathered feature cut-outs.
-            legacy_names = {
+            # The pipeline result is already a fully composited base texture
+            # (original SL base + projected photo). Bake it into the domain base
+            # directly instead of treating that composite as a transparent layer.
+            # This prevents double alpha compositing and guarantees that exports,
+            # project saves, and downstream Creator workflows all use the photo.
+            obsolete_names = {
+                "Photo2Skin Result",
                 "Photo2Skin Left Eye",
                 "Photo2Skin Right Eye",
                 "Photo2Skin Eyebrows",
@@ -293,25 +297,17 @@ class Photo2SkinWorkspace(QWidget):
                 "Photo2Skin Lips",
             }
             for old_layer in list(doc.paint_layers):
-                if old_layer.uv_domain == target_domain and old_layer.name in legacy_names:
+                if old_layer.uv_domain == target_domain and old_layer.name in obsolete_names:
                     doc.remove_paint_layer(old_layer.layer_id)
                     self._session.paint_engine.remove_layer_buffer(old_layer.layer_id)
 
-            layer = next(
-                (
-                    lyr for lyr in doc.paint_layers
-                    if lyr.name == "Photo2Skin Result" and lyr.uv_domain == target_domain
-                ),
-                None,
+            baked_texture = result.texture_rgba.convert("RGBA").resize(
+                (res_int, res_int), Image.Resampling.LANCZOS
             )
-            layer = layer or doc.add_paint_layer("Photo2Skin Result", uv_domain=target_domain)
-            result_pixels = np.array(result.texture_rgba.convert("RGBA"), dtype=np.uint8)
-            confidence = np.clip(result.confidence_mask, 0.0, 1.0)
-            result_pixels[..., 3] = np.clip(confidence * 255.0, 0, 255).astype(np.uint8)
-            self._session.paint_engine.set_layer_buffer(layer.layer_id, result_pixels)
+            self._session.set_base_texture(target_domain, baked_texture)
 
             self.status_box.append(
-                f"[完成] 连续整脸投射；域={target_domain.value}, "
+                f"[完成] 照片已直接融合写入 {target_domain.value} 底图（非独立透明图层）；"\n                f"连续整脸投射，"
                 f"畸变矫正={result.quality.distortion_corrected}, "
                 f"对齐={result.quality.warp_mode}, 覆盖率={result.quality.coverage_ratio:.2%}, "
                 f"平均亮度={result.quality.mean_luminance}, 接缝={len(seams)}"
