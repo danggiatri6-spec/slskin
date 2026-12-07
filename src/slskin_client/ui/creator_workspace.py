@@ -24,8 +24,8 @@ from PySide6.QtWidgets import (
 from slskin_client.api_client import CloudAPIClient
 from slskin_client.session import ProjectSession
 from slskin_client.ui.ai_panel import AIEditPanel
-from slskin_client.ui.layer_panel import LayerPanel
 from slskin_client.ui.head_mesh_calibration import HeadMeshCalibrationWidget
+from slskin_client.ui.layer_panel import LayerPanel
 from slskin_client.ui.sl_export_panel import SLExportPanel
 from slskin_client.ui.texture_editor import TextureEditorView
 from slskin_client.ui.uv_calibration_panel import UVCalibrationWidget
