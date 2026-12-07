@@ -205,6 +205,12 @@ class Photo2SkinWorkspace(QWidget):
             seams = UVIslandDetector.detect_seams(mesh.positions, mesh.uvs, mesh.faces)
             dom_str = str(self.domain_combo.currentData() or "head")
             target_domain = SkinUVDomain(dom_str)
+            if target_domain != SkinUVDomain.HEAD:
+                self.status_box.append(
+                    "[MVP范围] 当前照片自动投射仅支持 Head 正面照。"
+                    "Upper/Lower 可导入已有 SL 底图并导出，身体照片投射尚未完成 UV 校准。"
+                )
+                return
             base_img = self._session.get_base_texture(target_domain)
             domain_photos = [
                 item for item in self._session.photo_inputs
