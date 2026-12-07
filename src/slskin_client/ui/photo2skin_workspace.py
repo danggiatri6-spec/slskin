@@ -221,6 +221,11 @@ class Photo2SkinWorkspace(QWidget):
                     f"[提示] 当前没有导入 {target_domain.value} 域照片，请先选择对应目标域再导入。"
                 )
                 return
+            if any(item[0].view_angle != PhotoViewAngle.FRONT for item in domain_photos):
+                self.status_box.append(
+                    "[MVP范围] 当前仅支持 Head 正面照；请将照片视角设为 front 后重新导入。"
+                )
+                return
             detector_pipeline = self._session.photo2skin_pipeline
             calibration = (
                 self._session.head_mesh_calibration_profile
