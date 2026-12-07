@@ -72,6 +72,13 @@ class Photo2SkinPipeline:
                     "Mesh calibration is missing required anchors: "
                     + ", ".join(sorted(missing_anchors))
                 )
+        self.uses_native_sl_uv = bool(
+            head_mesh is not None
+            and getattr(getattr(head_mesh, "profile", None), "source_format", "") == "llm"
+            and str(getattr(getattr(head_mesh, "profile", None), "name", "")).startswith(
+                "sl_native_"
+            )
+        )
         if head_mesh is not None and mesh_calibration is not None:
             actual_fingerprint = mesh_uv_fingerprint(head_mesh)
             if mesh_calibration.mesh_fingerprint != actual_fingerprint:
@@ -90,7 +97,12 @@ class Photo2SkinPipeline:
         seams: list[UVSeam] | None = None,
         protection_mask: np.ndarray | None = None,
     ) -> Photo2SkinResult:
-        if self.head_mesh is not None and not custom_pairs and self.mesh_calibration is None:
+        if (
+            self.head_mesh is not None
+            and not custom_pairs
+            and self.mesh_calibration is None
+            and not self.uses_native_sl_uv
+        ):
             raise ValueError(
                 "A custom head mesh requires a matching mesh calibration profile or "
                 "explicit mesh-specific photo-to-UV landmark pairs."
