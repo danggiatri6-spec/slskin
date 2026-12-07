@@ -20,7 +20,13 @@ from slskin_core.photo2skin.photo2skin_quality import (
     Photo2SkinQualityReport,
     evaluate_photo2skin_quality,
 )
-from slskin_core.photo2skin.photo_alignment import AlignmentPointPair
+from slskin_core.photo2skin.photo_alignment import (
+    AlignmentPointPair,
+    MeshUVCalibrationProfile,
+    build_mesh_alignment_pairs,
+    build_photo_alignment_points,
+    mesh_uv_fingerprint,
+)
 from slskin_core.photo2skin.photo_parser import PhotoInput
 from slskin_core.photo2skin.seam_repair import repair_uv_seams
 from slskin_core.photo2skin.skin_segmentation import segment_skin_region
@@ -44,9 +50,41 @@ class Photo2SkinPipeline:
         self,
         face_detector: FaceDetector | None = None,
         landmark_detector: LandmarkDetector | None = None,
+        head_mesh: object | None = None,
+        mesh_calibration: MeshUVCalibrationProfile | None = None,
     ) -> None:
         self.face_detector = face_detector or HeuristicFaceDetector()
         self.landmark_detector = landmark_detector or HeuristicLandmarkDetector()
+        self.head_mesh = head_mesh
+        self.mesh_calibration = mesh_calibration
+        if mesh_calibration is not None:
+            required_anchors = {
+                "eye_center_left",
+                "eye_center_right",
+                "nose_tip",
+                "mouth_corner_left",
+                "mouth_corner_right",
+                "chin",
+            }
+            missing_anchors = required_anchors - set(mesh_calibration.anchor_faces)
+            if missing_anchors:
+                raise ValueError(
+                    "Mesh calibration is missing required anchors: "
+                    + ", ".join(sorted(missing_anchors))
+                )
+        self.uses_native_sl_uv = bool(
+            head_mesh is not None
+            and getattr(getattr(head_mesh, "profile", None), "source_format", "") == "llm"
+            and str(getattr(getattr(head_mesh, "profile", None), "name", "")).startswith(
+                "sl_native_"
+            )
+        )
+        if head_mesh is not None and mesh_calibration is not None:
+            actual_fingerprint = mesh_uv_fingerprint(head_mesh)
+            if mesh_calibration.mesh_fingerprint != actual_fingerprint:
+                raise ValueError(
+                    "Mesh UV calibration profile does not match the supplied head mesh."
+                )
 
     def run(
         self,
@@ -59,6 +97,17 @@ class Photo2SkinPipeline:
         seams: list[UVSeam] | None = None,
         protection_mask: np.ndarray | None = None,
     ) -> Photo2SkinResult:
+        if (
+            self.head_mesh is not None
+            and not custom_pairs
+            and self.mesh_calibration is None
+            and not self.uses_native_sl_uv
+        ):
+            raise ValueError(
+                "A custom head mesh requires a matching mesh calibration profile or "
+                "explicit mesh-specific photo-to-UV landmark pairs."
+            )
+
         views: list[tuple[Image.Image, np.ndarray]] = []
         detected_landmarks: list[FacialLandmarks] = []
         lighting_warnings: list[str] = []
@@ -93,13 +142,22 @@ class Photo2SkinPipeline:
             rect_img, rect_face, rect_lm, _ = correct_face_photo_distortion(img, face, lm)
             detected_landmarks.append(rect_lm)
             skin_mask = segment_skin_region(rect_img, rect_face, rect_lm)
+            per_photo_pairs = custom_pairs
+            if self.head_mesh is not None and self.mesh_calibration is not None:
+                per_photo_pairs = build_mesh_alignment_pairs(
+                    self.head_mesh,
+                    build_photo_alignment_points(rect_lm),
+                    self.mesh_calibration.anchor_faces,
+                )
+
             warped_img, conf = project_photo_to_uv(
                 rect_img,
                 skin_mask,
                 rect_lm,
                 view_angle=meta.view_angle,
                 target_size=target_size,
-                custom_pairs=custom_pairs,
+                custom_pairs=per_photo_pairs,
+                mesh_data=self.head_mesh,
             )
             views.append((warped_img, conf))
 
@@ -131,7 +189,11 @@ class Photo2SkinPipeline:
             multi_view_conflict_delta=conflict_delta,
             seam_before_after_diff=seam_diff,
             distortion_corrected=True,
-            warp_mode="tps_nonlinear" if (not custom_pairs or len(custom_pairs) >= 6) else "affine",
+            warp_mode=(
+                "tps_nonlinear"
+                if (self.mesh_calibration is not None or not custom_pairs or len(custom_pairs) >= 6)
+                else "affine"
+            ),
         )
         return Photo2SkinResult(
             texture_rgba=repaired,

@@ -16,6 +16,7 @@ from slskin_core.brush_engine import BrushDefinition, BrushEngine, BrushPresetRe
 from slskin_core.builtin_avatars import AvatarGender, generate_builtin_sl_avatar
 from slskin_core.creator import BrushSettings, PaintLayer, TextureDocument
 from slskin_core.history import HistoryDAG
+from slskin_core.mesh.llm_importer import load_native_sl_avatar
 from slskin_core.mesh.mesh_model import SLMeshData
 from slskin_core.morph.morph_engine import MorphEngine
 from slskin_core.paint_engine import PaintEngine
@@ -24,6 +25,10 @@ from slskin_core.photo2skin.detector_factory import (
     create_landmark_detector,
 )
 from slskin_core.photo2skin.photo2skin_pipeline import Photo2SkinPipeline, Photo2SkinResult
+from slskin_core.photo2skin.photo_alignment import (
+    MeshUVCalibrationProfile,
+    mesh_uv_fingerprint,
+)
 from slskin_core.photo2skin.photo_parser import PhotoInput
 from slskin_core.project_io import load_project, save_project
 from slskin_core.test_assets import generate_test_uv_texture
@@ -51,7 +56,7 @@ class ProjectSession:
         )
         self._base_textures: dict[SkinUVDomain, Image.Image] = {}
         self._rebuild_base_textures(res)
-        self.active_mesh: SLMeshData = self._build_proxy_mesh_data()
+        self.active_mesh: SLMeshData = self._build_default_mesh_data()
         self.morph_engine = MorphEngine(self.active_mesh.positions, self.active_mesh.faces)
         self.photo_inputs: list[tuple[PhotoInput, Image.Image]] = []
         landmark_detector = create_landmark_detector()
@@ -60,16 +65,37 @@ class ProjectSession:
             landmark_detector=landmark_detector,
         )
         self.last_photo2skin_result: Photo2SkinResult | None = None
+        self.head_mesh_calibration_profile: MeshUVCalibrationProfile | None = None
 
     def _build_proxy_mesh_data(self) -> SLMeshData:
         return generate_builtin_sl_avatar("female")
 
+    def _build_default_mesh_data(self) -> SLMeshData:
+        """Prefer the official SL system avatar; use the loft proxy only as a fallback."""
+        try:
+            return load_native_sl_avatar("female")
+        except FileNotFoundError:
+            return self._build_proxy_mesh_data()
+
     def set_builtin_avatar(self, gender: AvatarGender) -> SLMeshData:
-        mesh = generate_builtin_sl_avatar(gender)
+        try:
+            mesh = load_native_sl_avatar(gender)
+        except FileNotFoundError:
+            mesh = generate_builtin_sl_avatar(gender)
         self.set_active_mesh(mesh)
         return mesh
 
     def set_active_mesh(self, mesh: SLMeshData) -> None:
+        # A calibration is tied to exact geometry, UVs, topology and normals.
+        # Never reuse anchors after changing to a different mesh.
+        if self.head_mesh_calibration_profile is not None:
+            try:
+                fingerprint = mesh_uv_fingerprint(mesh)
+            except (AttributeError, TypeError, ValueError):
+                self.head_mesh_calibration_profile = None
+            else:
+                if fingerprint != self.head_mesh_calibration_profile.mesh_fingerprint:
+                    self.head_mesh_calibration_profile = None
         self.active_mesh = mesh
         self.morph_engine = MorphEngine(
             mesh.positions, mesh.faces, mesh_profile_id=mesh.profile.profile_id
@@ -172,7 +198,12 @@ class ProjectSession:
         return self.state
 
     def save_to_dir(self, project_dir: str | Path) -> Path:
-        return save_project(project_dir, self.state, self.paint_engine)
+        return save_project(
+            project_dir,
+            self.state,
+            self.paint_engine,
+            base_textures=self._base_textures,
+        )
 
     def load_from_dir(self, project_dir: str | Path) -> AppearanceState:
         state, engine = load_project(project_dir)
@@ -180,6 +211,22 @@ class ProjectSession:
         self.paint_engine = engine
         self.brush_engine = BrushEngine(self.paint_engine)
         self._rebuild_base_textures(engine.width)
+        base_dir = Path(project_dir) / "base_textures"
+        for domain in (
+            SkinUVDomain.HEAD,
+            SkinUVDomain.UPPER_BODY,
+            SkinUVDomain.LOWER_BODY,
+        ):
+            texture_path = base_dir / f"{domain.value}.png"
+            if texture_path.is_file():
+                try:
+                    with Image.open(texture_path) as source:
+                        self._base_textures[domain] = source.convert("RGBA").resize(
+                            (engine.width, engine.height), Image.Resampling.LANCZOS
+                        )
+                except OSError:
+                    # Keep a generated fallback if an optional base texture is corrupt.
+                    pass
         self.active_paint_layer_id = (
             self.texture_doc.paint_layers[0].layer_id if self.texture_doc.paint_layers else None
         )

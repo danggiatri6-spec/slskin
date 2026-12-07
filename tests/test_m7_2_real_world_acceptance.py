@@ -418,7 +418,8 @@ def test_m7_2_photo2skin_distortion_tight_crop_nonlinear_tps_and_export(tmp_path
     assert res.quality.passed is True
     assert res.quality.distortion_corrected is True
     assert res.quality.warp_mode == "tps_nonlinear"
-    assert 0.03 < res.quality.coverage_ratio < 0.16
+    # Native head-mesh triangle rasterization covers the full frontal UV island.
+    assert 0.03 < res.quality.coverage_ratio < 0.24
 
     head_arr = np.array(win.session.get_preview_texture(SkinUVDomain.HEAD))
     h, w, _ = head_arr.shape
