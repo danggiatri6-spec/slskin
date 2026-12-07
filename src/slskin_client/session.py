@@ -25,7 +25,10 @@ from slskin_core.photo2skin.detector_factory import (
     create_landmark_detector,
 )
 from slskin_core.photo2skin.photo2skin_pipeline import Photo2SkinPipeline, Photo2SkinResult
-from slskin_core.photo2skin.photo_alignment import MeshUVCalibrationProfile
+from slskin_core.photo2skin.photo_alignment import (
+    MeshUVCalibrationProfile,
+    mesh_uv_fingerprint,
+)
 from slskin_core.photo2skin.photo_parser import PhotoInput
 from slskin_core.project_io import load_project, save_project
 from slskin_core.test_assets import generate_test_uv_texture
@@ -83,6 +86,16 @@ class ProjectSession:
         return mesh
 
     def set_active_mesh(self, mesh: SLMeshData) -> None:
+        # A calibration is tied to exact geometry, UVs, topology and normals.
+        # Never reuse anchors after changing to a different mesh.
+        if self.head_mesh_calibration_profile is not None:
+            try:
+                fingerprint = mesh_uv_fingerprint(mesh)
+            except (AttributeError, TypeError, ValueError):
+                self.head_mesh_calibration_profile = None
+            else:
+                if fingerprint != self.head_mesh_calibration_profile.mesh_fingerprint:
+                    self.head_mesh_calibration_profile = None
         self.active_mesh = mesh
         self.morph_engine = MorphEngine(
             mesh.positions, mesh.faces, mesh_profile_id=mesh.profile.profile_id
