@@ -19,6 +19,7 @@ def rasterize_front_uv_island_mask(
     target_size: int = 1024,
     *,
     front_normal_threshold: float = 0.15,
+    face_range: tuple[int, int] | None = None,
 ) -> np.ndarray:
     """Rasterize front-facing head triangles from real mesh UVs.
 
@@ -38,6 +39,15 @@ def rasterize_front_uv_island_mask(
         raise ValueError("faces must have shape (M, 3)")
     if len(uv_array) != len(normal_array):
         raise ValueError("UV and normal vertex counts differ")
+    if face_range is not None:
+        if (
+            len(face_range) != 2
+            or face_range[0] < 0
+            or face_range[1] <= face_range[0]
+            or face_range[1] > len(face_array)
+        ):
+            raise ValueError("Head face range is invalid for the supplied mesh")
+        face_array = face_array[face_range[0] : face_range[1]]
     if len(face_array) == 0:
         raise ValueError("Head mesh contains no triangles")
     if np.any(face_array < 0) or np.any(face_array >= len(uv_array)):
@@ -104,11 +114,20 @@ def mesh_front_face_uv_mask(mesh_data: object, target_size: int = 1024) -> np.nd
     missing = [name for name in required if not hasattr(mesh_data, name)]
     if missing:
         raise TypeError(f"Mesh data is missing required buffers: {', '.join(missing)}")
+    domain_ranges = getattr(mesh_data, "domain_face_ranges", None) or {}
+    head_range = domain_ranges.get("head")
+    if head_range is None:
+        # A standalone imported head mesh has no domain ranges and is treated
+        # as entirely Head. Combined system avatars must expose the Head range.
+        profile_name = str(getattr(getattr(mesh_data, "profile", None), "name", ""))
+        if profile_name.startswith("sl_native_"):
+            raise ValueError("Combined native SL avatar is missing its Head face range")
     return rasterize_front_uv_island_mask(
         getattr(mesh_data, "uvs"),
         getattr(mesh_data, "faces"),
         getattr(mesh_data, "normals"),
         target_size,
+        face_range=head_range,
     )
 
 
