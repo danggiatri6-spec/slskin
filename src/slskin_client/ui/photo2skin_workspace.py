@@ -197,6 +197,16 @@ class Photo2SkinWorkspace(QWidget):
                 if target_domain == SkinUVDomain.HEAD
                 else None
             )
+            requires_mesh_calibration = (
+                target_domain == SkinUVDomain.HEAD
+                and not mesh.profile.is_procedural_proxy
+            )
+            if requires_mesh_calibration and calibration is None:
+                self.status_box.append(
+                    "[缺少网格校准] 当前 Head 是导入网格，不能套用经典 SL UV 模板。"
+                    "请先在 Creator → 头部锚点校准中完成该网格的六个核心锚点。"
+                )
+                return
             if calibration is not None:
                 required_anchors = {
                     "eye_center_left", "eye_center_right", "nose_tip",
